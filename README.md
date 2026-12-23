@@ -45,7 +45,7 @@ pnpm build
 pnpm start
 ```
 
-Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page, and you can make any of them an admin under Settings.
+Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page, or through [a sign-in provider](#sign-in-with-pocket-id-or-another-provider), and you can make any of them an admin under Settings.
 
 To look around with made-up data first:
 
@@ -66,8 +66,38 @@ Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is n
 | `HOST` | All addresses | Address to listen on, such as `127.0.0.1` for this machine only |
 | `DATA_DIR` | `./data` (`/data` in the container) | Folder for the database |
 | `TRUST_PROXY` | `false` | Set to `true` only behind a reverse proxy, so sign-in limits apply per visitor |
+| `PASSWORD_SIGN_IN` | `true` | Set to `false` to sign in only through a provider |
+
+The settings that start with `OIDC_`, and `PUBLIC_URL`, are explained under [sign-in providers](#sign-in-with-pocket-id-or-another-provider).
 
 To let friends in from outside your home, put Inkwell behind a reverse proxy with HTTPS, such as Caddy, or a tunnel. The proxy should pass on the `Host` and `X-Forwarded-Proto` headers.
+
+### Sign in with Pocket ID or another provider
+
+Inkwell can use [Pocket ID](https://pocket-id.org), or another OpenID Connect provider, so nobody needs an Inkwell password. Without these settings, it uses passwords only.
+
+1. Create the admin account with a password first. Signing in through a provider never makes an admin.
+2. In the provider, add a client with the callback address `https://inkwell.example.com/sign-in/callback`, using your own address. In Pocket ID, also turn on PKCE, and allow the group that may use Inkwell. Other providers must accept the client secret by `client_secret_post`.
+3. Give Inkwell these settings and restart it:
+
+| Variable | |
+|---|---|
+| `OIDC_ISSUER` | The provider's address, such as `https://id.example.com` |
+| `OIDC_CLIENT_ID` | From the provider |
+| `OIDC_CLIENT_SECRET` | From the provider. Leave out for a public client |
+| `OIDC_NAME` | What the button calls it, such as `Pocket ID` |
+| `OIDC_GROUP` | Only people in this group can sign in with the provider, and they need no invite. It must match the name in the provider's `groups` claim exactly |
+| `PUBLIC_URL` | The address people open Inkwell at, such as `https://inkwell.example.com` |
+
+With Podman, keep the secret out of the unit file: run `podman secret create inkwell-oidc -`, paste the secret, press Ctrl+D twice, then use the `Secret=` line in [`deploy/inkwell.container`](deploy/inkwell.container).
+
+- **Members who already have an account** choose Connect in Settings, or sign in through the provider and pick "I already have an Inkwell account". Either way they enter their Inkwell password once, and keep everything. Accounts are never matched by username or email.
+- **New people** choose a name the first time they sign in. If `OIDC_GROUP` isn't set, they also need an invite.
+- **Password sign-in** stays on, for anyone with a password and whatever their group, until you set `PASSWORD_SIGN_IN=false`. After that, a password only serves to connect an older account.
+- **Removing someone** from the group stops new sign-ins. They stay signed in on their devices for up to 60 days, and their API tokens keep working, so pause them under Settings as well.
+- **API tokens and MCP** work the same with or without a provider.
+
+If the provider is lost for good, set `PASSWORD_SIGN_IN=true` and reset the admin's password as described below.
 
 ### Backups and updates
 
@@ -148,5 +178,6 @@ Every feature is an *operation* in `server/ops`: a name, a route, an input schem
 | `server/ops/` | The operations |
 | `server/progress.ts` | The rules: XP, streaks and goal progress |
 | `server/game.ts` | Levels, seals, leaderboards and challenges |
+| `server/oidc.ts` | Sign-in through a provider |
 | `server/db.ts` | The database and its migrations |
 | `web/src/` | The web app, in Preact |

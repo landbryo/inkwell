@@ -5,11 +5,13 @@
 import { z } from 'zod';
 import type { Db } from './db.ts';
 import { todayIn } from './dates.ts';
+import type { SignInOptions } from './oidc.ts';
 
 export interface UserRow {
   id: number;
   username: string;
   display_name: string;
+  /** Empty for someone who only signs in through the provider. */
   password_hash: string;
   ink: string;
   tz: string;
@@ -31,6 +33,11 @@ export interface HttpContext {
   sessionToken: string | undefined;
   clientIp: string;
   setSession(token: string | null): void;
+  /** How people can sign in to this server. */
+  signIn: SignInOptions;
+  /** A sign-in through the provider that is under way in this browser. */
+  signInFlow: string | undefined;
+  setSignInFlow(value: string | null): void;
 }
 
 /**
@@ -74,7 +81,7 @@ export function operation<I extends z.ZodObject, O extends z.ZodType>(def: Defin
 }
 
 export class ApiError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 429;
+  readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502;
   constructor(status: ApiError['status'], message: string) {
     super(message);
     this.status = status;

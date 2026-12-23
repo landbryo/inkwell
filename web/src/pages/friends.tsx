@@ -133,6 +133,7 @@ function Invites() {
 }
 
 export function Friends() {
+  const { signIn } = useGame();
   const [period, setPeriod] = useState<'week' | 'month' | 'all'>('week');
   const [metric, setMetric] = useState<Metric>('words');
   const board = useApi<LeaderRow[]>(`/leaderboard?period=${period}&metric=${metric}`);
@@ -163,7 +164,7 @@ export function Friends() {
         <section><h2>Latest wins</h2>
           {feed.data.length > 0 ? <Feed items={feed.data} today={dash.today} onChange={feed.reload} />
             : <Empty title="Quiet so far">Levels, seals and finished goals show up here.</Empty>}</section>
-        <Invites />
+        {signIn.invites && <Invites />}
       </div>
       {adding && <NewChallenge today={dash.today} onClose={() => setAdding(false)} onCreated={challenges.reload} />}
     </Page>

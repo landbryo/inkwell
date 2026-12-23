@@ -13,10 +13,10 @@ import { ApiError, notFound, operation, type Ctx, type UserRow } from '../operat
 import { goalProgress } from '../progress.ts';
 import { listEntries, listProjects } from './writing.ts';
 
-const username = z.string().trim().regex(/^[A-Za-z0-9_-]{3,24}$/, 'Use 3 to 24 letters, numbers, dashes or underscores.');
-const displayName = z.string().trim().min(1).max(40);
+export const username = z.string().trim().regex(/^[A-Za-z0-9_-]{3,24}$/, 'Use 3 to 24 letters, numbers, dashes or underscores.');
+export const displayName = z.string().trim().min(1).max(40);
 const password = z.string().min(8, 'Use at least 8 characters.').max(200);
-const timeZone = z.string().refine(isTimeZone, 'Unknown time zone.').describe('IANA name, such as America/Chicago');
+export const timeZone = z.string().refine(isTimeZone, 'Unknown time zone.').describe('IANA name, such as America/Chicago');
 const INVITE_DAYS = 14;
 
 export const userView = (u: UserRow): User => ({
@@ -26,10 +26,10 @@ export const userView = (u: UserRow): User => ({
 
 export const findUser = (db: Db, id: number) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id);
 
-const needsSetup = (db: Db) => db.get('SELECT 1 FROM users LIMIT 1') === undefined;
+export const needsSetup = (db: Db) => db.get('SELECT 1 FROM users LIMIT 1') === undefined;
 const reload = (ctx: Ctx) => userView(findUser(ctx.db, ctx.user.id)!);
 
-async function requirePassword(ctx: Ctx, value: string) {
+export async function requirePassword(ctx: Ctx, value: string) {
   if (!passwordAttempts.take(`check|${ctx.user.id}`)) throw tooMany();
   if (!await checkPassword(value, ctx.user.password_hash)) throw new ApiError(403, 'That’s not your current password.');
   passwordAttempts.clear(`check|${ctx.user.id}`);
@@ -39,12 +39,50 @@ const passwordAttempts = new RateLimiter(10, 15 * 60_000);
 const signUps = new RateLimiter(30, 60 * 60_000);
 const tooMany = () => new ApiError(429, 'Too many tries. Wait 15 minutes and try again.');
 
+export function takeSignUp(ctx: Ctx) {
+  if (!signUps.take(ctx.http.clientIp)) throw tooMany();
+}
+
+/** Finds the member with this username and password, and slows down guessing. */
+export async function passwordUser(ctx: Ctx, name: string, value: string): Promise<UserRow> {
+  const key = `${name.toLowerCase()}|${ctx.http.clientIp}`;
+  if (!passwordAttempts.take(key)) throw tooMany();
+  const user = ctx.db.get<UserRow>('SELECT * FROM users WHERE username = ? AND disabled = 0', name);
+  if (!await checkPassword(value, user?.password_hash)) throw new ApiError(401, 'That username and password don’t match.');
+  passwordAttempts.clear(key);
+  return user!;
+}
+
+// Call these two in one transaction, so one code can't make two accounts and a taken name doesn't use it up.
+export function useInvite(ctx: Ctx, code = '') {
+  if (!ctx.db.run('DELETE FROM invites WHERE code = ? AND expires_at > ?', code, Date.now()).changes) {
+    throw new ApiError(403, 'That invite code has been used, has expired, or isn’t right. Ask for a new one.');
+  }
+}
+
+export function createUser(ctx: Ctx, who: { username: string; displayName: string; timeZone: string }, hash: string, isAdmin: boolean): number {
+  if (ctx.db.get('SELECT 1 FROM users WHERE username = ?', who.username)) throw new ApiError(409, 'That username is taken.');
+  return ctx.db.run('INSERT INTO users (username, display_name, password_hash, tz, is_admin) VALUES (?, ?, ?, ?, ?)',
+    who.username, who.displayName, hash, who.timeZone, Number(isAdmin)).id;
+}
+
+/** Nobody can use an invite when the only way in is a provider group. */
+const invitesWork = ({ http: { signIn } }: Ctx) => signIn.password || !signIn.provider?.group;
+
+function requirePasswordSignIn({ http: { signIn } }: Ctx) {
+  if (!signIn.password) throw new ApiError(403, `Sign in with ${signIn.provider!.name} instead.`);
+}
+
 export const accountOps = [
   operation({
     name: 'get_session', method: 'get', path: '/session', tag: 'Account', audience: 'public',
     title: 'See who is signed in',
     output: Session,
-    run: (ctx) => ({ user: ctx.user ? userView(ctx.user) : null, needsSetup: needsSetup(ctx.db) }),
+    run: (ctx) => ({
+      user: ctx.user ? userView(ctx.user) : null,
+      needsSetup: needsSetup(ctx.db),
+      signIn: { password: ctx.http.signIn.password, provider: ctx.http.signIn.provider?.name ?? null, invites: invitesWork(ctx) },
+    }),
   }),
   operation({
     name: 'register', method: 'post', path: '/session/register', tag: 'Account', audience: 'public',
@@ -56,20 +94,16 @@ export const accountOps = [
     }),
     output: User,
     run: async (ctx, input) => {
-      if (!signUps.take(ctx.http.clientIp)) throw tooMany();
+      takeSignUp(ctx);
       const { db } = ctx;
       const hash = await hashPassword(input.password);
-      // Checked and used in one step, so one code can't make two accounts.
       const userId = db.tx(() => {
         const first = needsSetup(db);
-        if (!first && !db.run('DELETE FROM invites WHERE code = ? AND expires_at > ?', input.invite ?? '', Date.now()).changes) {
-          throw new ApiError(403, 'That invite code has been used, has expired, or isn’t right. Ask for a new one.');
+        if (!first) {
+          requirePasswordSignIn(ctx);
+          useInvite(ctx, input.invite);
         }
-        if (db.get('SELECT 1 FROM users WHERE username = ?', input.username)) {
-          throw new ApiError(409, 'That username is taken.');
-        }
-        return db.run('INSERT INTO users (username, display_name, password_hash, tz, is_admin) VALUES (?, ?, ?, ?, ?)',
-          input.username, input.displayName, hash, input.timeZone, first ? 1 : 0).id;
+        return createUser(ctx, input, hash, first);
       });
       ctx.http.setSession(createSession(db, userId));
       return userView(findUser(db, userId)!);
@@ -81,15 +115,10 @@ export const accountOps = [
     input: z.object({ username: z.string().trim().max(100), password: z.string().max(200) }),
     output: User,
     run: async (ctx, input) => {
-      const key = `${input.username.toLowerCase()}|${ctx.http.clientIp}`;
-      if (!passwordAttempts.take(key)) throw tooMany();
-      const user = ctx.db.get<UserRow>('SELECT * FROM users WHERE username = ? AND disabled = 0', input.username);
-      if (!await checkPassword(input.password, user?.password_hash)) {
-        throw new ApiError(401, 'That username and password don’t match.');
-      }
-      passwordAttempts.clear(key);
-      ctx.http.setSession(createSession(ctx.db, user!.id));
-      return userView(user!);
+      requirePasswordSignIn(ctx);
+      const user = await passwordUser(ctx, input.username, input.password);
+      ctx.http.setSession(createSession(ctx.db, user.id));
+      return userView(user);
     },
   }),
   operation({
@@ -206,6 +235,7 @@ export const accountOps = [
     title: 'Invite a friend', description: `Make a code that lets one person create an account. It lasts ${INVITE_DAYS} days.`,
     output: Invite,
     run: (ctx) => {
+      if (!invitesWork(ctx)) throw new ApiError(409, `Friends join by signing in with ${ctx.http.signIn.provider!.name}, so they need no invite.`);
       ctx.db.run('DELETE FROM invites WHERE expires_at < ?', Date.now());
       const open = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM invites WHERE created_by = ?', ctx.user.id)!.n;
       if (open >= 20) throw new ApiError(409, 'You already have 20 unused invites. Use or cancel one first.');

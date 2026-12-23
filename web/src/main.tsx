@@ -8,6 +8,7 @@ import { get, patch } from './api.ts';
 import { Avatar, Celebration, Loading, nothingWon, Page } from './components/ui.tsx';
 import { num } from './format.ts';
 import { GameContext } from './game.ts';
+import { Callback } from './pages/callback.tsx';
 import { Friends } from './pages/friends.tsx';
 import { GoalPage, Goals } from './pages/goals.tsx';
 import { Progress } from './pages/progress.tsx';
@@ -15,6 +16,7 @@ import { ProjectPage, Projects } from './pages/projects.tsx';
 import { Settings } from './pages/settings.tsx';
 import { Today } from './pages/today.tsx';
 import { Welcome } from './pages/welcome.tsx';
+import { CALLBACK_PATH } from './provider.ts';
 import { navigate, usePath } from './router.ts';
 
 const NAV: { path: string; name: string; icon: ComponentChildren }[] = [
@@ -47,8 +49,8 @@ function App() {
   const user = session?.user;
 
   const load = () => { setError(''); get<Session>('/session').then(setSession, (e: Error) => setError(e.message)); };
-  const signedOut = () => { setSession({ user: null, needsSetup: false }); navigate('/'); };
-  const setUser = (next: User) => setSession({ user: next, needsSetup: false });
+  const signedOut = () => { setSession((s) => s && { ...s, user: null }); navigate('/'); };
+  const setUser = (next: User) => setSession((s) => s && { ...s, user: next, needsSetup: false });
   useEffect(() => {
     load();
     addEventListener('signed-out', signedOut);
@@ -71,13 +73,16 @@ function App() {
   };
 
   if (!session) return <Loading error={error || undefined} retry={load} />;
+  if (path === CALLBACK_PATH) {
+    return <Callback user={session.user} signIn={session.signIn} onSignedIn={(u, to) => { setUser(u); navigate(to); }} />;
+  }
   if (!user) {
     const invite = path.startsWith('/join/') ? path.slice(6) : '';
-    return <Welcome needsSetup={session.needsSetup} invite={invite} onSignedIn={(u) => { setUser(u); if (invite) navigate('/'); }} />;
+    return <Welcome session={session} invite={invite} onSignedIn={(u) => { setUser(u); if (invite) navigate('/'); }} />;
   }
   const active = (p: string) => (p === '/' ? path === '/' : path.startsWith(p));
   return (
-    <GameContext.Provider value={{ user, setUser, celebrate }}>
+    <GameContext.Provider value={{ user, signIn: session.signIn, setUser, celebrate }}>
       <nav aria-label="Main">
         <a class="brand" href="/">Inkwell</a>
         {NAV.map((n) => (

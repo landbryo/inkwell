@@ -7,12 +7,15 @@ import { secureHeaders } from 'hono/secure-headers';
 import { apiTokenUser, SESSION_DAYS, sessionUserId } from './auth.ts';
 import type { Db } from './db.ts';
 import { mcpHandler } from './mcp.ts';
+import type { SignInOptions } from './oidc.ts';
 import { docsPage, openApi } from './openapi.ts';
 import { ApiError, invoke, makeCtx, type HttpContext, type UserRow } from './operation.ts';
 import { operations } from './operations.ts';
 import { findUser } from './ops/account.ts';
 
 const COOKIE = 'inkwell_session';
+const FLOW_COOKIE = 'inkwell_sign_in';
+const FLOW_PATH = '/api/v1/session/provider';
 
 export interface AppOptions {
   version?: string;
@@ -20,6 +23,8 @@ export interface AppOptions {
   webRoot?: string;
   /** Read the visitor's address from X-Forwarded-For. Only safe behind a reverse proxy. */
   trustProxy?: boolean;
+  /** Leave out for passwords only. */
+  signIn?: SignInOptions;
 }
 
 interface Caller {
@@ -30,6 +35,7 @@ interface Caller {
 
 export function createApp(db: Db, options: AppOptions = {}) {
   const version = options.version ?? '0.0.0';
+  const signIn = options.signIn ?? { password: true, provider: null };
   const app = new Hono();
 
   const clientIp = (c: Context): string => {
@@ -58,15 +64,21 @@ export function createApp(db: Db, options: AppOptions = {}) {
       : { user: findUser(db, userId), via: 'session', access: 'write' };
   };
 
-  const httpContext = (c: Context): HttpContext => ({
-    sessionToken: getCookie(c, COOKIE),
-    clientIp: clientIp(c),
-    setSession: (token) => setCookie(c, COOKIE, token ?? '', {
-      httpOnly: true, sameSite: 'Lax', path: '/',
-      secure: new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https',
-      maxAge: token ? SESSION_DAYS * 86_400 : 0,
-    }),
-  });
+  const httpContext = (c: Context): HttpContext => {
+    const secure = new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https';
+    return {
+      sessionToken: getCookie(c, COOKIE),
+      clientIp: clientIp(c),
+      setSession: (token) => setCookie(c, COOKIE, token ?? '', {
+        httpOnly: true, sameSite: 'Lax', path: '/', secure, maxAge: token ? SESSION_DAYS * 86_400 : 0,
+      }),
+      signIn,
+      signInFlow: getCookie(c, FLOW_COOKIE),
+      setSignInFlow: (value) => setCookie(c, FLOW_COOKIE, value ?? '', {
+        httpOnly: true, sameSite: 'Lax', path: FLOW_PATH, secure, maxAge: value ? 15 * 60 : 0,
+      }),
+    };
+  };
 
   app.onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.message }, err.status);

@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
 import { INKS } from '../../../shared/inks.ts';
-import type { ApiToken, Dashboard, Member, User } from '../../../shared/schemas.ts';
+import type { ApiToken, Dashboard, Member, SignInMethods, User } from '../../../shared/schemas.ts';
 import { del, get, patch, post, useApi } from '../api.ts';
 import { Avatar, Choice, Field, Form, Page } from '../components/ui.tsx';
 import { shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
+import { goToProvider } from '../provider.ts';
 
 function download(name: string, type: string, text: string) {
   const link = document.createElement('a');
@@ -24,6 +25,32 @@ function toCsv(rows: Record<string, unknown>[]): string {
   };
   const keys = Object.keys(rows[0]!);
   return [keys.join(','), ...rows.map((r) => keys.map((k) => cell(r[k])).join(','))].join('\r\n');
+}
+
+function ProviderSignIn({ provider, methods, onChange }: { provider: string; methods: SignInMethods; onChange: () => void }) {
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  return (
+    <section>
+      <h2>{provider}</h2>
+      {!methods.providerConnected ? <>
+        <p>Connect {provider} to sign in without your Inkwell password. Your account and writing stay the same.</p>
+        <Form submit={`Connect ${provider}`} onSubmit={goToProvider}>{null}</Form>
+      </> : disconnecting ? (
+        <Form submit="Disconnect" secondary={<button type="button" class="quiet" onClick={() => setDisconnecting(false)}>Cancel</button>} onSubmit={async () => {
+          await post('/account/provider/disconnect', { currentPassword });
+          setCurrentPassword('');
+          setDisconnecting(false);
+          onChange();
+        }}>
+          <Field label="Current password"><input type="password" required autoComplete="current-password" value={currentPassword} onInput={(e) => setCurrentPassword(e.currentTarget.value)} /></Field>
+        </Form>
+      ) : <>
+        <p>You sign in with {provider}.</p>
+        {methods.hasPassword && <div class="actions"><button onClick={() => setDisconnecting(true)}>Disconnect</button></div>}
+      </>}
+    </section>
+  );
 }
 
 function Tokens() {
@@ -103,7 +130,8 @@ function Members() {
 }
 
 export function Settings({ onSignOut }: { onSignOut: () => void }) {
-  const { user, setUser } = useGame();
+  const { user, setUser, signIn } = useGame();
+  const { data: methods, reload: reloadMethods } = useApi<SignInMethods>('/account/sign-in-methods');
   const { data: dash } = useApi<Dashboard>('/dashboard');
   const [name, setName] = useState(user.displayName);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
@@ -131,7 +159,8 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
         <label class="check"><input type="checkbox" checked={user.onLeaderboards} onChange={(e) => update({ onLeaderboards: e.currentTarget.checked })} />
           Show me on the leaderboard and in friends’ feeds</label>
       </section>
-      <section>
+      {signIn.provider && methods && <ProviderSignIn provider={signIn.provider} methods={methods} onChange={reloadMethods} />}
+      {methods?.hasPassword && <section>
         <h2>Password</h2>
         <Form submit="Change password" onSubmit={async () => {
           setMessage('');
@@ -145,7 +174,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
           </div>
           {message && <p role="status">{message}</p>}
         </Form>
-      </section>
+      </section>}
       <Tokens />
       <section>
         <h2>Your data</h2>

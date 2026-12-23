@@ -31,6 +31,20 @@ export const User = z.object({
   onLeaderboards: z.boolean(),
 }).meta({ id: 'User' });
 
+export const ProviderResult = z.object({
+  user: User.nullable().describe('Who is now signed in, or null if no account is connected yet'),
+  profile: z.object({
+    username: z.string(),
+    displayName: z.string(),
+    needsInvite: z.boolean(),
+  }).nullable().describe('Suggestions for a new account, or null if signed in'),
+}).meta({ id: 'ProviderResult' });
+
+export const SignInMethods = z.object({
+  hasPassword: z.boolean(),
+  providerConnected: z.boolean(),
+}).meta({ id: 'SignInMethods' });
+
 export const LevelInfo = z.object({
   level: id,
   title: z.string(),
@@ -214,9 +228,16 @@ export const ApiToken = z.object({
   lastUsedOn: DateString.nullable(),
 }).meta({ id: 'ApiToken' });
 
+export const SignIn = z.object({
+  password: z.boolean().describe('Whether members can sign in with a password'),
+  provider: z.string().nullable().describe('Name of the sign-in provider, or null if there is none'),
+  invites: z.boolean().describe('Whether invites are of any use here'),
+}).meta({ id: 'SignIn' });
+
 export const Session = z.object({
   user: User.nullable(),
   needsSetup: z.boolean().describe('True until the first account, the admin, is created'),
+  signIn: SignIn,
 }).meta({ id: 'Session' });
 
 export const Ok = z.object({ ok: z.literal(true) }).meta({ id: 'Ok' });
@@ -249,3 +270,6 @@ export type Invite = z.infer<typeof Invite>;
 export type Member = z.infer<typeof Member>;
 export type ApiToken = z.infer<typeof ApiToken>;
 export type Session = z.infer<typeof Session>;
+export type SignIn = z.infer<typeof SignIn>;
+export type SignInMethods = z.infer<typeof SignInMethods>;
+export type ProviderResult = z.infer<typeof ProviderResult>;

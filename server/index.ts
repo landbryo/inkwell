@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { Db } from './db.ts';
+import { signInFromEnv, type SignInOptions } from './oidc.ts';
 
 const root = join(import.meta.dirname, '..');
 const dataDir = process.env.DATA_DIR ?? join(root, 'data');
@@ -10,12 +11,21 @@ const port = Number(process.env.PORT ?? 3000);
 const webRoot = join(root, 'dist');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
 
+let signIn: SignInOptions;
+try {
+  signIn = signInFromEnv(process.env);
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
+
 const db = new Db(join(dataDir, 'inkwell.db'));
 const hasWeb = existsSync(join(webRoot, 'index.html'));
 if (!hasWeb) console.warn('The web app isn’t built, so only the API and MCP are running. Run "pnpm build" to add it.');
 
 const app = createApp(db, {
   version,
+  signIn,
   trustProxy: process.env.TRUST_PROXY === 'true',
   ...(hasWeb ? { webRoot } : {}),
 });

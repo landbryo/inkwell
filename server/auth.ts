@@ -15,13 +15,13 @@ export async function hashPassword(password: string): Promise<string> {
   return `${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
 }
 
-// Checked when the username is unknown, so both cases take the same time.
+// Checked when the username is unknown or has no password, so all cases take the same time.
 const DUMMY = `${'00'.repeat(16)}:${'00'.repeat(32)}`;
 
 export async function checkPassword(password: string, stored: string | undefined): Promise<boolean> {
-  const [salt, key] = (stored ?? DUMMY).split(':') as [string, string];
+  const [salt, key] = (stored || DUMMY).split(':') as [string, string];
   const actual = await derive(password, Buffer.from(salt, 'hex'));
-  return timingSafeEqual(actual, Buffer.from(key, 'hex')) && stored !== undefined;
+  return timingSafeEqual(actual, Buffer.from(key, 'hex')) && Boolean(stored);
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
