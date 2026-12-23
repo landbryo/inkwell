@@ -13,12 +13,26 @@ A self-hosted writing tracker that makes a game of it. Log your words, finish yo
 
 ## Run it
 
-With Docker:
+On Linux with [Podman](https://podman.io) 4.6 or newer, as your normal user:
 
 ```sh
 git clone https://github.com/landbryo/inkwell.git
 cd inkwell
-docker compose up -d
+podman build -t localhost/inkwell .
+
+mkdir -p ~/.config/containers/systemd
+cp deploy/inkwell.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start inkwell
+loginctl enable-linger   # keeps it running after you log out, and starts it at boot
+```
+
+[`deploy/inkwell.container`](deploy/inkwell.container) is a Podman Quadlet: systemd runs Inkwell like any other service, without root and with no daemon. To change the port or other settings, edit your copy, then run `systemctl --user daemon-reload` and `systemctl --user restart inkwell`. See the logs with `journalctl --user -u inkwell`.
+
+On a Mac or Windows, `podman machine` has no such service, so start it directly after building:
+
+```sh
+podman run -d --name inkwell -p 3000:3000 -v inkwell-data:/data localhost/inkwell
 ```
 
 Or with [Node.js](https://nodejs.org) 22.18 or newer:
@@ -40,7 +54,7 @@ DATA_DIR=demo-data npm start
 
 ### What it needs
 
-Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is no separate database server. With Node 22 it can also run on 32-bit ARM, without Docker.
+Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is no separate database server. With Node 22 it can also run on 32-bit ARM, without a container.
 
 ### Settings
 
@@ -48,7 +62,7 @@ Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is n
 |---|---|---|
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Address to listen on |
-| `DATA_DIR` | `./data` (`/data` in Docker) | Folder for the database |
+| `DATA_DIR` | `./data` (`/data` in the container) | Folder for the database |
 | `TRUST_PROXY` | `false` | Set to `true` only behind a reverse proxy, so sign-in limits apply per visitor |
 
 To let friends in from outside your home, put Inkwell behind a reverse proxy with HTTPS, such as Caddy, or a tunnel. The proxy should pass on the `Host` and `X-Forwarded-Proto` headers.
@@ -56,15 +70,23 @@ To let friends in from outside your home, put Inkwell behind a reverse proxy wit
 ### Backups and updates
 
 ```sh
-npm run backup                             # without Docker
-docker compose exec inkwell npm run backup # with Docker
+podman exec inkwell node scripts/backup.ts   # with Podman
+npm run backup                               # with Node.js
 ```
 
-This is safe while Inkwell is running and saves a copy in the data folder, under `backups`. Copy it to another machine from there.
+This is safe while Inkwell is running and saves a copy in the data folder, under `backups`. Copy it to another machine from there. With Podman, `podman cp inkwell:/data/backups .` gets the copies out.
 
-To update, pull the new code, then run `docker compose up -d --build`, or `npm ci && npm run build` and restart. The database upgrades itself.
+To update with Podman:
 
-If the admin is locked out, run `npm run reset-password -- <username>`.
+```sh
+git pull
+podman build --pull=newer -t localhost/inkwell .
+systemctl --user restart inkwell
+```
+
+With Node.js, run `git pull && npm ci && npm run build`, then restart. The database upgrades itself.
+
+If the admin is locked out, run `podman exec inkwell node scripts/reset-password.ts <username>`, or `npm run reset-password -- <username>`.
 
 ## API
 

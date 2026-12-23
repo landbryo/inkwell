@@ -1,0 +1,31 @@
+# A Podman Quadlet: systemd reads this file and runs Inkwell as a service.
+# Copy it to ~/.config/containers/systemd/ and see the README for the rest.
+
+[Unit]
+Description=Inkwell writing tracker
+
+[Container]
+ContainerName=inkwell
+Image=localhost/inkwell:latest
+# Built on this machine, so never look for it in a registry.
+Pull=never
+# To use another port, change the first number.
+PublishPort=3000:3000
+Volume=inkwell-data:/data
+# Behind a reverse proxy such as Caddy, uncomment this so sign-in limits apply per visitor.
+# Environment=TRUST_PROXY=true
+
+# Inkwell only ever writes to /data, and needs no special rights.
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+
+HealthCmd=wget -qO- http://127.0.0.1:3000/api/health
+HealthInterval=60s
+HealthStartPeriod=10s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
