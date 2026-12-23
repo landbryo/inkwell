@@ -6,6 +6,7 @@ import {
 } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
 import { dailyTargetOn, goalProgress, type GoalRow } from '../progress.ts';
+import { extensionConnected } from './docs.ts';
 import { addScene, getProject, getScene, listEntries, listProjects, setSceneStatus } from './writing.ts';
 
 const id = z.number().int().positive();
@@ -80,6 +81,7 @@ export const goalOps = [
         challenges: ctx.db.all<ChallengeRow>(
           `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date`, today).map((c) => challengeView(ctx, c, historyOf)),
         recent: listEntries(ctx, 5),
+        extensionConnected: extensionConnected(ctx),
       };
     },
   }),

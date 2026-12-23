@@ -26,7 +26,7 @@ const SCENE_SQL = `
 
 const ENTRY_SQL = `
   SELECT e.id, e.date, e.kind, e.words, e.minutes, e.note, e.project_id AS projectId, p.title AS projectTitle,
-    e.scene_id AS sceneId, s.title AS sceneTitle
+    e.scene_id AS sceneId, s.title AS sceneTitle, e.doc_id AS docId
   FROM entries e JOIN projects p ON p.id = e.project_id LEFT JOIN scenes s ON s.id = e.scene_id`;
 
 export function listProjects(ctx: Ctx): Project[] {
@@ -57,6 +57,12 @@ export function addScene(ctx: Ctx, projectId: number, sceneTitle: string, notes 
 
 export function setSceneStatus(ctx: Ctx, sceneId: number, status: Scene['status']) {
   ctx.db.run('UPDATE scenes SET status = ? WHERE id = ?', status, sceneId);
+}
+
+export function getEntry(ctx: Ctx, entryId: number): Entry {
+  const entry = ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ? AND e.user_id = ?`, entryId, ctx.user.id);
+  if (!entry) throw notFound('entry');
+  return entry;
 }
 
 export function listEntries(ctx: Ctx, limit: number, projectId?: number): Entry[] {
@@ -242,7 +248,7 @@ export const writingOps = [
         `INSERT INTO entries (user_id, project_id, scene_id, date, kind, words, minutes, note)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ctx.user.id, input.projectId, input.sceneId ?? null, date, kind, words, input.minutes, input.note);
-      return { entry: ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ?`, entryId)! };
+      return { entry: getEntry(ctx, entryId) };
     }),
   }),
   operation({
@@ -260,8 +266,7 @@ export const writingOps = [
     }),
     output: z.object({ entry: Entry, rewards: Rewards }),
     run: (ctx, input) => withRewards(ctx, () => {
-      const old = ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ? AND e.user_id = ?`, input.id, ctx.user.id);
-      if (!old) throw notFound('entry');
+      const old = getEntry(ctx, input.id);
       const { id: projectId } = getProject(ctx, input.projectId ?? old.projectId);
       const next = {
         projectId,
@@ -272,7 +277,7 @@ export const writingOps = [
       checkSession(ctx, next);
       ctx.db.run('UPDATE entries SET project_id = ?, scene_id = ?, kind = ?, words = ?, minutes = ?, date = ?, note = ? WHERE id = ?',
         next.projectId, next.sceneId, next.kind, next.words, next.minutes, next.date, input.note ?? old.note, input.id);
-      return { entry: ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ?`, input.id)! };
+      return { entry: getEntry(ctx, input.id) };
     }),
   }),
   operation({
