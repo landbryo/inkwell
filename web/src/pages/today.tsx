@@ -3,6 +3,7 @@ import type { Dashboard, Project } from '../../../shared/schemas.ts';
 import { del, post, useApi } from '../api.ts';
 import { Bars, DailyBars } from '../components/charts.tsx';
 import { GoalCard, NewGoal } from '../components/goals.tsx';
+import { InstallHint } from '../components/install.tsx';
 import { LogForm } from '../components/log.tsx';
 import { Avatar, Bottle, Empty, Field, Form, LevelBar, Loading, Page } from '../components/ui.tsx';
 import { longDate, minutesText, num, plural, score, shortDate, weekdayLetter } from '../format.ts';
@@ -74,6 +75,8 @@ export function Today() {
           <LevelBar level={d.level} />
         </div>
       </section>
+
+      {d.projects.length > 0 && <InstallHint />}
 
       <div class="columns">
         <section>

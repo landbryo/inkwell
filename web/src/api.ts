@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { noteReply, serverStatus } from './server-status.ts';
 
 export class RequestError extends Error {
   readonly status: number;
@@ -14,11 +15,17 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: 
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Inkwell': '1' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Inkwell': '1' },
+      // Inkwell's API never redirects, so a redirect is a login proxy asking for a new sign-in.
+      redirect: 'manual',
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
     throw new RequestError(0, 'Can’t reach Inkwell. Check your connection and try again.');
+  }
+  if (!noteReply(res)) {
+    throw new RequestError(0, serverStatus() === 'locked'
+      ? 'You need to sign in again to reach Inkwell.' : 'Inkwell isn’t answering right now. Try again in a minute.');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -33,12 +40,19 @@ export const post = <T>(path: string, body?: object) => api<T>('POST', path, bod
 export const patch = <T>(path: string, body: object) => api<T>('PATCH', path, body);
 export const del = (path: string) => api<{ ok: true }>('DELETE', path);
 
-/** Loads from the API and keeps showing the old data while it reloads. */
+const STALE_MS = 60_000;
+
+/**
+ * Loads from the API and keeps showing the old data while it reloads. It also reloads when someone comes back to the
+ * app, since an installed one can stay open for days and has no reload button.
+ */
 export function useApi<T>(path: string) {
   const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
   const [version, setVersion] = useState(0);
+  const loadedAt = useRef(0);
   useEffect(() => {
     let live = true;
+    loadedAt.current = Date.now();
     get<T>(path).then(
       (data) => live && setState({ path, data }),
       (err: Error) => live && setState((s) => ({ ...s, path, error: err.message })),
@@ -46,6 +60,11 @@ export function useApi<T>(path: string) {
     return () => { live = false; };
   }, [path, version]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > STALE_MS) reload(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [reload]);
   const { data, error } = state;
   return { data, error, reload };
 }
