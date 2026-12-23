@@ -171,6 +171,8 @@ export const Challenge = z.object({
   startDate: DateString,
   endDate: DateString,
   state: z.enum(['upcoming', 'running', 'ended']),
+  closesOn: DateString.describe('The day after the last day. Late writing can still be logged until the end of it'),
+  final: z.boolean().describe('True once it has closed. Nothing logged, changed or deleted after that alters the result'),
   joined: z.boolean(),
   canDelete: z.boolean(),
   createdBy: z.string(),

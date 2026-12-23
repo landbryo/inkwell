@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { Db } from './db.ts';
 import { todayIn } from './dates.ts';
+import { closeChallenges } from './game.ts';
 import type { SignInOptions } from './oidc.ts';
 
 export interface UserRow {
@@ -107,6 +108,8 @@ export async function invoke(op: Operation, ctx: Ctx, input: unknown): Promise<u
     const where = issue.path.join('.');
     throw new ApiError(400, where ? `${where}: ${issue.message}` : issue.message);
   }
+  // Before anything can change the log, so what is saved is the score at closing time.
+  closeChallenges(ctx.db);
   if (op.audience === 'member' && op.method !== 'get') return ctx.db.tx(() => op.run(ctx, parsed.data));
   return op.run(ctx, parsed.data);
 }

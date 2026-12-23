@@ -65,7 +65,7 @@ export const friendOps = [
   }),
   operation({
     name: 'list_challenges', method: 'get', path: '/challenges', tag: 'Friends',
-    title: 'List challenges', description: 'List challenges that are running, coming up, or ended in the last 60 days, with their standings.',
+    title: 'List challenges', description: 'List challenges that are running, coming up, or ended in the last 60 days, with their standings. Writing from a challenge’s days can still be logged on the day after it ends; then its result is final.',
     output: z.array(Challenge),
     run: (ctx) => {
       const historyOf = histories(ctx.db, ctx.today);

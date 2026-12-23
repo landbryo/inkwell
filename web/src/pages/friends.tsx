@@ -32,9 +32,12 @@ function ChallengeCard({ challenge: c, today, onChange }: { challenge: Challenge
       {c.mode === 'team' ? (
         <div class="goal-meter"><Meter value={c.total} max={c.teamTarget!} label="Team progress" />
           <span>{num(c.total)} / {score(c.teamTarget!, c.metric)}</span></div>
-      ) : c.state === 'ended' && winners.length > 0 && c.rows.length > 1 && (
+      ) : c.final && winners.length > 0 && c.rows.length > 1 && (
         <p><mark>{winners.map((w) => w.displayName).join(' and ')} won</mark></p>
       )}
+      {c.state === 'ended' && !c.final && <p class="note">{c.closesOn === today
+        ? `Forgot to log something? Writing up to ${shortDate(c.endDate)} still counts if you log it today.`
+        : `The result is final once ${shortDate(c.closesOn)} is over for everyone in it.`}</p>}
       <Standings rows={c.rows} metric={c.metric} />
       <div class="actions">
         {c.state !== 'ended' && (c.joined

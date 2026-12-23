@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Entry, Project, ProjectDetail, Rewards } from '../../../shared/schemas.ts';
 import { get, patch, post } from '../api.ts';
+import { addDays, shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
 import { Choice, Dialog, Field, Form } from './ui.tsx';
 
@@ -69,6 +70,8 @@ export function LogForm({ projects, lastProjectId, today, onLogged }: { projects
     void get<ProjectDetail>(`/projects/${projectId}`).then(setDetail, () => undefined);
   }, [projectId]);
 
+  const yesterday = addDays(today, -1);
+
   const submit = async () => {
     const value = amount === '' ? undefined : Number(amount);
     const { rewards } = await post<{ rewards: Rewards }>('/entries', {
@@ -118,13 +121,19 @@ export function LogForm({ projects, lastProjectId, today, onLogged }: { projects
           </select>
         </Field>
       </div>
-      <details>
-        <summary>Add a note or change the day</summary>
-        <div class="row">
-          <Field label="Day"><input type="date" max={today} required value={date} onInput={(e) => setDate(e.currentTarget.value)} /></Field>
-          <Field label="Note"><input maxLength={500} value={note} onInput={(e) => setNote(e.currentTarget.value)} /></Field>
-        </div>
-      </details>
+      <div class="log-day">
+        <Choice label="Which day was it?" value={date} onChange={setDate} options={[
+          { value: today, label: 'Today' }, { value: yesterday, label: 'Yesterday' },
+          ...(date && date !== today && date !== yesterday ? [{ value: date, label: shortDate(date) }] : []),
+        ]} />
+        <details>
+          <summary>Note or date</summary>
+          <div class="row">
+            <Field label="Day"><input type="date" max={today} required value={date} onInput={(e) => setDate(e.currentTarget.value)} /></Field>
+            <Field label="Note"><input maxLength={500} value={note} onInput={(e) => setNote(e.currentTarget.value)} /></Field>
+          </div>
+        </details>
+      </div>
     </Form>
   );
 }
