@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { Badge, Dashboard, DateString, Goal, GoalDetail, GoalType, Ok, Rewards, Stats, type DayPoint } from '../../shared/schemas.ts';
+import { Badge, Dashboard, DateString, Goal, GoalDetail, GoalType, LevelInfo, Ok, Rewards, Stats, type DayPoint } from '../../shared/schemas.ts';
 import { addDays, dateRange, weekStart } from '../dates.ts';
 import {
-  badgesFor, CHALLENGE_SQL, challengeView, leaderboard, loadGoals, snapshot, withRewards, type ChallengeRow, type Snapshot,
+  badgesFor, CHALLENGE_SQL, challengeView, histories, leaderboard, loadGoals, snapshot, withRewards, type ChallengeRow, type Snapshot,
 } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
 import { dailyTargetOn, goalProgress, type GoalRow } from '../progress.ts';
@@ -62,6 +62,7 @@ export const goalOps = [
       const { today } = ctx;
       const snap = snapshot(ctx.db, ctx.user.id, today);
       const monday = weekStart(today);
+      const historyOf = histories(ctx.db, today);
       return {
         today,
         level: snap.level,
@@ -75,12 +76,18 @@ export const goalOps = [
         days: dayPoints(snap, addDays(today, -29), today),
         goals: visibleGoals(ctx, snap).filter((g) => g.status === 'active' || g.status === 'missed'),
         projects: listProjects(ctx).filter((p) => p.status === 'active'),
-        leaderboard: leaderboard(ctx, 'week', 'words'),
+        leaderboard: leaderboard(ctx, 'week', 'words', historyOf),
         challenges: ctx.db.all<ChallengeRow>(
-          `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date`, today).map((c) => challengeView(ctx, c)),
+          `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date`, today).map((c) => challengeView(ctx, c, historyOf)),
         recent: listEntries(ctx, 5),
       };
     },
+  }),
+  operation({
+    name: 'get_level', method: 'get', path: '/level', tag: 'Progress',
+    title: 'Get your level and XP',
+    output: LevelInfo,
+    run: (ctx) => snapshot(ctx.db, ctx.user.id, ctx.today).level,
   }),
   operation({
     name: 'get_stats', method: 'get', path: '/stats', tag: 'Progress',
