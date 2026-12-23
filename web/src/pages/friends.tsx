@@ -1,20 +1,22 @@
 import { useState } from 'preact/hooks';
 import type { Challenge, ChallengeMode, CheerKind, Dashboard, FeedItem, Invite, LeaderRow, Metric, Rewards } from '../../../shared/schemas.ts';
 import { del, post, useApi } from '../api.ts';
-import { Bars } from '../components/charts.tsx';
+import { Bars, Name } from '../components/charts.tsx';
 import { Avatar, Choice, Dialog, Empty, Field, Form, Loading, Meter, Page } from '../components/ui.tsx';
 import { addDays, dueText, num, score, shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
+import { cheerTargets, winsByDay, type DayOfWins } from '../wins.ts';
 
 const METRICS: { value: Metric; label: string }[] = [
   { value: 'words', label: 'Words' }, { value: 'xp', label: 'XP' }, { value: 'days', label: 'Days written' },
 ];
 
+/** The unit is named once above the scores, which leaves room on phones for names. */
 function Standings({ rows, metric }: { rows: LeaderRow[]; metric: Metric }) {
   const { user } = useGame();
-  return <Bars rows={rows.map((r) => ({
-    key: r.userId, value: r.score, text: score(r.score, metric), dim: r.userId !== user.id,
-    label: <><span class="rank">{r.rank}</span><Avatar ink={r.ink} level={r.level} />{r.userId === user.id ? 'You' : r.displayName}</>,
+  return <Bars unit={METRICS.find((m) => m.value === metric)!.label} rows={rows.map((r) => ({
+    key: r.userId, value: r.score, text: num(r.score), dim: r.userId !== user.id,
+    label: <><span class="rank">{r.rank}</span><Avatar ink={r.ink} level={r.level} /><Name>{r.userId === user.id ? 'You' : r.displayName}</Name></>,
   }))} />;
 }
 
@@ -73,7 +75,7 @@ function NewChallenge({ today, onClose, onCreated }: { today: string; onClose: (
         <Field label="Score by" hint={metric === 'days' ? 'Fair to slow and fast writers: showing up is what counts.' : metric === 'xp' ? 'Counts writing, editing and finished goals.' : ''}>
           <select value={metric} onChange={(e) => setMetric(e.currentTarget.value as Metric)}>{METRICS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select></Field>
         {mode === 'team' && <Field label="Target to reach together"><input required type="number" min={1} value={teamTarget} onInput={(e) => setTeamTarget(e.currentTarget.value)} /></Field>}
-        <div class="row">
+        <div class="row pair">
           <Field label="Starts"><input type="date" required min={today} value={start} onInput={(e) => setStart(e.currentTarget.value)} /></Field>
           <Field label="Last day"><input type="date" required min={start} value={end} onInput={(e) => setEnd(e.currentTarget.value)} /></Field>
         </div>
@@ -86,20 +88,46 @@ const CHEERS: { kind: CheerKind; icon: string; label: string }[] = [
   { kind: 'clap', icon: '👏', label: 'Applaud' }, { kind: 'fire', icon: '🔥', label: 'On fire' }, { kind: 'heart', icon: '💜', label: 'Love it' },
 ];
 
-function Feed({ items, today, onChange }: { items: FeedItem[]; today: string; onChange: () => void }) {
+const WINS_IN_VIEW = 3;
+const DAYS_IN_VIEW = 5;
+
+function Wins({ day, today, onChange }: { day: DayOfWins; today: string; onChange: () => void }) {
   const { celebrate } = useGame();
+  const [first] = day.items;
+  const { mine, displayName, ink, level, date } = first!;
+  const when = date === today ? 'today' : shortDate(date);
+  const list = (items: FeedItem[]) => <ul class="wins">{items.map((i) => <li key={i.id}>{i.text}</li>)}</ul>;
+  const cheer = async (kind: CheerKind) => {
+    const { ids, on } = cheerTargets(day, kind);
+    for (const id of ids) celebrate((await post<{ rewards: Rewards }>(`/feed/${id}/cheer`, { kind, on })).rewards);
+    onChange();
+  };
   return (
-    <ul class="feed">{items.map((f) => (
-      <li key={f.id}><Avatar ink={f.ink} level={f.level} />
-        <div><p><b>{f.mine ? 'You' : f.displayName}</b> {f.text} <span class="muted">{f.date === today ? 'today' : shortDate(f.date)}</span></p>
-          <p class="cheers">{CHEERS.map(({ kind, icon, label }) => f.mine
-            ? f.cheers[kind] > 0 && <span key={kind}>{icon} {f.cheers[kind]}</span>
-            : <button key={kind} aria-label={`${label} (${f.cheers[kind]})`} aria-pressed={f.myCheers.includes(kind)} onClick={async () => {
-              const { rewards } = await post<{ rewards: Rewards }>(`/feed/${f.id}/cheer`, { kind, on: !f.myCheers.includes(kind) });
-              celebrate(rewards);
-              onChange();
-            }}>{icon}{f.cheers[kind] > 0 && ` ${f.cheers[kind]}`}</button>)}</p></div></li>
-    ))}</ul>
+    <li><Avatar ink={ink} level={level} />
+      <div>
+        {day.items.length === 1
+          ? <p><b>{mine ? 'You' : displayName}</b> {first!.text} <span class="muted">{when}</span></p>
+          : <><p><b>{mine ? 'You' : displayName}</b> <span class="muted">{day.items.length} wins {when}</span></p>
+            {list(day.items.slice(0, WINS_IN_VIEW))}
+            {day.items.length > WINS_IN_VIEW && <details><summary>{day.items.length - WINS_IN_VIEW} more</summary>{list(day.items.slice(WINS_IN_VIEW))}</details>}</>}
+        <p class="cheers">{CHEERS.map(({ kind, icon, label }) => mine
+          ? day.cheers[kind] > 0 && <span key={kind}>{icon} {day.cheers[kind]}</span>
+          : <button key={kind} aria-label={`${label} (${day.cheers[kind]})`} aria-pressed={day.myCheers.includes(kind)} onClick={() => cheer(kind)}>
+            {icon}{day.cheers[kind] > 0 && ` ${day.cheers[kind]}`}</button>)}</p>
+      </div></li>
+  );
+}
+
+function Feed({ items, today, onChange }: { items: FeedItem[]; today: string; onChange: () => void }) {
+  const [all, setAll] = useState(false);
+  const days = winsByDay(items);
+  return (
+    <>
+      <ul class="feed">{(all ? days : days.slice(0, DAYS_IN_VIEW)).map((day) => (
+        <Wins key={`${day.items[0]!.userId} ${day.items[0]!.date}`} day={day} today={today} onChange={onChange} />
+      ))}</ul>
+      {!all && days.length > DAYS_IN_VIEW && <div class="actions"><button class="small" onClick={() => setAll(true)}>Show more</button></div>}
+    </>
   );
 }
 
@@ -141,7 +169,7 @@ export function Friends() {
   const [shown, setShown] = useState<{ rows: LeaderRow[]; metric: Metric }>();
   if (board.data && board.data !== shown?.rows) setShown({ rows: board.data, metric });
   const challenges = useApi<Challenge[]>('/challenges');
-  const feed = useApi<FeedItem[]>('/feed?limit=12');
+  const feed = useApi<FeedItem[]>('/feed?limit=60');
   const { data: dash } = useApi<Dashboard>('/dashboard');
   const [adding, setAdding] = useState(false);
   if (!shown || !challenges.data || !feed.data || !dash) return <Loading error={board.error ?? challenges.error ?? feed.error} />;

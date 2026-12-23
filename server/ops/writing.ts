@@ -15,7 +15,8 @@ const PROJECT_SQL = `
   SELECT p.id, p.title, p.description, p.status, p.starting_words AS startingWords,
     p.starting_words + (SELECT COALESCE(SUM(words), 0) FROM entries WHERE project_id = p.id) AS totalWords,
     (SELECT COUNT(*) FROM scenes WHERE project_id = p.id) AS sceneCount,
-    (SELECT COUNT(*) FROM scenes WHERE project_id = p.id AND status IN ('drafted', 'editing', 'done')) AS scenesDrafted
+    (SELECT COUNT(*) FROM scenes WHERE project_id = p.id AND status IN ('drafted', 'editing', 'done')) AS scenesDrafted,
+    (SELECT MAX(date) FROM entries WHERE project_id = p.id) AS lastLoggedOn
   FROM projects p`;
 
 const SCENE_SQL = `
@@ -62,6 +63,18 @@ export function listEntries(ctx: Ctx, limit: number, projectId?: number): Entry[
   return ctx.db.all<Entry>(
     `${ENTRY_SQL} WHERE e.user_id = ? AND (?2 IS NULL OR e.project_id = ?2) ORDER BY e.date DESC, e.id DESC LIMIT ?3`,
     ctx.user.id, projectId ?? null, limit);
+}
+
+/** What must hold for any session, whether it's new or being corrected. */
+function checkSession(ctx: Ctx, s: { projectId: number; sceneId: number | null; kind: Entry['kind']; words: number; minutes: number; date: string }): Scene | null {
+  if (s.date > ctx.today) throw new ApiError(400, 'You can’t log writing for a day that hasn’t happened yet.');
+  if (s.date < addDays(ctx.today, -3660)) throw new ApiError(400, 'That date is too long ago.');
+  if (s.kind === 'write' && s.words < 0) throw new ApiError(400, 'Log cut words as editing.');
+  if (s.words === 0 && s.minutes === 0) throw new ApiError(400, 'Add some words or minutes first.');
+  if (s.sceneId === null) return null;
+  const scene = getScene(ctx, s.sceneId);
+  if (scene.projectId !== s.projectId) throw new ApiError(400, 'That scene belongs to another project.');
+  return scene;
 }
 
 export const writingOps = [
@@ -205,8 +218,6 @@ export const writingOps = [
     run: (ctx, input) => withRewards(ctx, () => {
       const project = getProject(ctx, input.projectId);
       const date = input.date ?? ctx.today;
-      if (date > ctx.today) throw new ApiError(400, 'You can’t log writing for a day that hasn’t happened yet.');
-      if (date < addDays(ctx.today, -3660)) throw new ApiError(400, 'That date is too long ago.');
       if (input.words !== undefined && input.projectTotal !== undefined) {
         throw new ApiError(400, 'Give either words or projectTotal, not both.');
       }
@@ -220,12 +231,10 @@ export const writingOps = [
         // A shorter manuscript means text was cut, which is editing.
         if (words < 0) kind = 'edit';
       }
-      if (kind === 'write' && words < 0) throw new ApiError(400, 'Log cut words as editing.');
-      if (words === 0 && input.minutes === 0) throw new ApiError(400, 'Add some words or minutes first.');
-
-      if (input.sceneId !== undefined) {
-        const scene = getScene(ctx, input.sceneId);
-        if (scene.projectId !== input.projectId) throw new ApiError(400, 'That scene belongs to another project.');
+      const scene = checkSession(ctx, {
+        projectId: input.projectId, sceneId: input.sceneId ?? null, kind, words, minutes: input.minutes, date,
+      });
+      if (scene) {
         if (kind === 'write' && scene.status === 'idea') setSceneStatus(ctx, scene.id, 'writing');
         if (kind === 'edit' && scene.status === 'drafted') setSceneStatus(ctx, scene.id, 'editing');
       }
@@ -234,6 +243,36 @@ export const writingOps = [
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ctx.user.id, input.projectId, input.sceneId ?? null, date, kind, words, input.minutes, input.note);
       return { entry: ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ?`, entryId)! };
+    }),
+  }),
+  operation({
+    name: 'update_entry', method: 'patch', path: '/entries/:id', tag: 'Writing log',
+    title: 'Correct a logged session',
+    description: 'Change a logged session. Anything left out stays as it was, except that moving it to another project clears its scene. XP, streaks and goals are recalculated.',
+    input: z.object({
+      id, projectId: id.optional(),
+      sceneId: id.nullable().optional().describe('null for no scene'),
+      kind: EntryKind.optional(),
+      words: z.number().int().min(-MAX_WORDS).max(MAX_WORDS).optional(),
+      minutes: z.number().int().min(0).max(1440).optional(),
+      date: DateString.optional(),
+      note: z.string().trim().max(500).optional(),
+    }),
+    output: z.object({ entry: Entry, rewards: Rewards }),
+    run: (ctx, input) => withRewards(ctx, () => {
+      const old = ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ? AND e.user_id = ?`, input.id, ctx.user.id);
+      if (!old) throw notFound('entry');
+      const { id: projectId } = getProject(ctx, input.projectId ?? old.projectId);
+      const next = {
+        projectId,
+        sceneId: input.sceneId !== undefined ? input.sceneId : projectId === old.projectId ? old.sceneId : null,
+        kind: input.kind ?? old.kind, words: input.words ?? old.words, minutes: input.minutes ?? old.minutes,
+        date: input.date ?? old.date,
+      };
+      checkSession(ctx, next);
+      ctx.db.run('UPDATE entries SET project_id = ?, scene_id = ?, kind = ?, words = ?, minutes = ?, date = ?, note = ? WHERE id = ?',
+        next.projectId, next.sceneId, next.kind, next.words, next.minutes, next.date, input.note ?? old.note, input.id);
+      return { entry: ctx.db.get<Entry>(`${ENTRY_SQL} WHERE e.id = ?`, input.id)! };
     }),
   }),
   operation({

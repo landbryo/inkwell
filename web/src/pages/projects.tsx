@@ -3,8 +3,8 @@ import type { Dashboard, GoalType, Project, ProjectDetail, Rewards, Scene, Scene
 import { del, patch, post, useApi } from '../api.ts';
 import { LinkedDocs } from '../components/docs.tsx';
 import { NewGoal } from '../components/goals.tsx';
-import { Dialog, Empty, Field, Form, Loading, Page } from '../components/ui.tsx';
-import { num, plural } from '../format.ts';
+import { Dialog, Empty, Field, Form, Loading, Meter, Page, useDraft } from '../components/ui.tsx';
+import { num, plural, shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
 import { navigate } from '../router.ts';
 
@@ -42,7 +42,9 @@ export function Projects() {
         <li key={p.id} class={p.status}><a href={`/projects/${p.id}`}>
           <h2>{p.title}</h2>
           <p><b>{num(p.totalWords)}</b> words</p>
-          <p class="muted">{[p.sceneCount > 0 && `${p.scenesDrafted} of ${plural(p.sceneCount, 'scene')} drafted`, label[p.status]].filter(Boolean).join(' · ') || 'No scenes yet'}</p>
+          {p.sceneCount > 0 && <Meter value={p.scenesDrafted} max={p.sceneCount} label="Scenes drafted" />}
+          <p class="muted">{p.sceneCount > 0 ? `${p.scenesDrafted} of ${plural(p.sceneCount, 'scene')} drafted` : 'No scenes yet'}</p>
+          <p class="muted">{[label[p.status], p.lastLoggedOn ? `Last worked on ${shortDate(p.lastLoggedOn)}` : 'Nothing logged yet'].filter(Boolean).join(' · ')}</p>
         </a></li>
       ))}</ul>
       {adding && <Dialog title="New project" onClose={() => setAdding(false)}><ProjectForm onDone={(p) => navigate(`/projects/${p.id}`)} /></Dialog>}
@@ -54,8 +56,8 @@ function SceneRow({ scene, index, count, onChange, onGoal }: {
   scene: Scene; index: number; count: number; onChange: () => void; onGoal: (type: GoalType) => void;
 }) {
   const { celebrate } = useGame();
-  const [title, setTitle] = useState(scene.title);
-  const [notes, setNotes] = useState(scene.notes);
+  const [title, setTitle] = useDraft(scene.title);
+  const [notes, setNotes] = useDraft(scene.notes);
   const update = async (change: object) => {
     const { rewards } = await patch<{ rewards: Rewards }>(`/scenes/${scene.id}`, change);
     celebrate(rewards);

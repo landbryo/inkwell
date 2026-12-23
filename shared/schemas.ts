@@ -62,6 +62,7 @@ export const Project = z.object({
   totalWords: int.describe('Starting words plus everything logged, including words cut while editing'),
   sceneCount: count,
   scenesDrafted: count,
+  lastLoggedOn: DateString.nullable().describe('The last day with writing or editing logged'),
 }).meta({ id: 'Project' });
 
 export const Scene = z.object({

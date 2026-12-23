@@ -41,20 +41,33 @@ export const patch = <T>(path: string, body: object) => api<T>('PATCH', path, bo
 export const del = (path: string) => api<{ ok: true }>('DELETE', path);
 
 const STALE_MS = 60_000;
+const KEEP_MS = 10 * 60_000;
+const kept = new Map<string, { data: unknown; at: number }>();
+const recall = <T>(path: string) => {
+  const found = kept.get(path);
+  return found && Date.now() - found.at < KEEP_MS ? (found.data as T) : undefined;
+};
+/** Call when someone signs in or out, so nobody sees another member's pages. */
+export const forgetPages = () => kept.clear();
 
 /**
- * Loads from the API and keeps showing the old data while it reloads. It also reloads when someone comes back to the
+ * Loads from the API and keeps showing the old data while it reloads. A page visited again within a few minutes shows
+ * what it had at once, which also lets the Back button return to the same place. It also reloads when someone comes back to the
  * app, since an installed one can stay open for days and has no reload button.
  */
 export function useApi<T>(path: string) {
-  const [state, setState] = useState<{ path: string; data?: T; error?: string }>({ path });
+  const [state, setState] = useState<{ path: string; data?: T | undefined; error?: string }>(() => ({ path, data: recall<T>(path) }));
   const [version, setVersion] = useState(0);
   const loadedAt = useRef(0);
   useEffect(() => {
     let live = true;
     loadedAt.current = Date.now();
     get<T>(path).then(
-      (data) => live && setState({ path, data }),
+      (data) => {
+        if (!live) return;
+        kept.set(path, { data, at: Date.now() });
+        setState({ path, data });
+      },
       (err: Error) => live && setState((s) => ({ ...s, path, error: err.message })),
     );
     return () => { live = false; };
@@ -65,6 +78,7 @@ export function useApi<T>(path: string) {
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [reload]);
-  const { data, error } = state;
+  const { error } = state;
+  const data = state.path === path ? state.data : recall<T>(path) ?? state.data;
   return { data, error, reload };
 }

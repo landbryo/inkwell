@@ -4,8 +4,8 @@ import './style.css';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Rewards, Session, User } from '../../shared/schemas.ts';
-import { get, patch } from './api.ts';
-import { Avatar, Celebration, Loading, nothingWon, Page } from './components/ui.tsx';
+import { forgetPages, get, patch } from './api.ts';
+import { Avatar, Celebration, focusHeading, Loading, nothingWon, Page } from './components/ui.tsx';
 import { num } from './format.ts';
 import { GameContext } from './game.ts';
 import { Callback } from './pages/callback.tsx';
@@ -19,6 +19,9 @@ import { Welcome } from './pages/welcome.tsx';
 import { CALLBACK_PATH } from './provider.ts';
 import { navigate, usePath } from './router.ts';
 import { useServerStatus } from './server-status.ts';
+import { applyTheme } from './theme.ts';
+
+applyTheme();
 
 if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => undefined);
 
@@ -63,7 +66,8 @@ function App() {
   const user = session?.user;
 
   const load = () => { setError(''); get<Session>('/session').then(setSession, (e: Error) => setError(e.message)); };
-  const signedOut = () => { setSession((s) => s && { ...s, user: null }); navigate('/'); };
+  const signedIn = (next: User) => { forgetPages(); setUser(next); };
+  const signedOut = () => { forgetPages(); setSession((s) => s && { ...s, user: null }); navigate('/'); };
   const setUser = (next: User) => setSession((s) => s && { ...s, user: next, needsSetup: false });
   useEffect(() => {
     load();
@@ -88,22 +92,23 @@ function App() {
 
   if (!session) return <Loading error={error || undefined} retry={load} />;
   if (path === CALLBACK_PATH) {
-    return <Callback user={session.user} signIn={session.signIn} onSignedIn={(u, to) => { setUser(u); navigate(to); }} />;
+    return <Callback user={session.user} signIn={session.signIn} onSignedIn={(u, to) => { signedIn(u); navigate(to); }} />;
   }
   if (!user) {
     const invite = path.startsWith('/join/') ? path.slice(6) : '';
-    return <Welcome session={session} invite={invite} onSignedIn={(u) => { setUser(u); if (invite) navigate('/'); }} />;
+    return <Welcome session={session} invite={invite} onSignedIn={(u) => { signedIn(u); if (invite) navigate('/'); }} />;
   }
   const active = (p: string) => (p === '/' ? path === '/' : path.startsWith(p));
   return (
     <GameContext.Provider value={{ user, signIn: session.signIn, setUser, celebrate }}>
+      <a class="skip button" href="#main" onClick={(e) => { e.preventDefault(); focusHeading(); }}>Skip to the page</a>
       <nav aria-label="Main">
         <a class="brand" href="/">Inkwell</a>
         {NAV.map((n) => (
           <a key={n.path} class="tab" href={n.path} aria-current={active(n.path) ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{n.icon}</svg>{n.name}</a>
         ))}
-        <a class="me" href="/settings" aria-label="Settings" aria-current={active('/settings') ? 'page' : undefined}><Avatar ink={user.ink} /><span>{user.displayName}</span></a>
+        <a class="me" href="/settings" aria-label={`${user.displayName}, settings`} title={user.displayName} aria-current={active('/settings') ? 'page' : undefined}><Avatar ink={user.ink} /><span>{user.displayName}</span></a>
       </nav>
       <Route path={path} onSignOut={signedOut} />
       {rewards && <Celebration rewards={rewards} onClose={() => setRewards(null)} />}

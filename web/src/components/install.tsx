@@ -29,7 +29,7 @@ export function InstallSection() {
   if (installed) return null;
   return (
     <section>
-      <h2>Install the app</h2>
+      <h3>Install the app</h3>
       <p>Give Inkwell its own icon and window on this device. You may have to sign in once more there.</p>
       {install ? <div class="actions"><button class="primary" onClick={install}>Install Inkwell</button></div> : <Steps />}
     </section>
