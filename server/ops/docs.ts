@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { Doc, Ok, Rewards } from '../../shared/schemas.ts';
+import { addDays } from '../dates.ts';
 import { NO_REWARDS, withRewards } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
-import { getProject, MAX_WORDS } from './writing.ts';
+import { getEntry, getProject, MAX_WORDS } from './writing.ts';
 
 const id = z.number().int().positive();
 
@@ -12,6 +13,13 @@ const DOC_SQL = `
 
 export function listDocs(ctx: Ctx): Doc[] {
   return ctx.db.all<Doc>(`${DOC_SQL} WHERE d.user_id = ? ORDER BY d.id`, ctx.user.id);
+}
+
+/** Stays true after disconnecting, as long as a linked doc has been counted. */
+export function extensionConnected(ctx: Ctx): boolean {
+  return ctx.db.get(
+    `SELECT 1 FROM api_tokens WHERE user_id = ?1 AND (access = 'counts' OR name = 'Google Docs extension')
+     UNION ALL SELECT 1 FROM docs WHERE user_id = ?1 AND words IS NOT NULL LIMIT 1`, ctx.user.id) !== undefined;
 }
 
 function getDoc(ctx: Ctx, docId: number): Doc {
@@ -28,14 +36,14 @@ function googleIdFrom(url: string): string {
   return found[1]!;
 }
 
-/** Adds to the day's entry for this doc, so a day of frequent counts stays one line in the log. */
-function addToDay(ctx: Ctx, doc: Doc, kind: 'write' | 'edit', words: number) {
+/** Adds to a day's entry for a doc, so a day of frequent counts stays one line in the log. */
+function addToDay(ctx: Ctx, doc: { id: number; projectId: number }, kind: 'write' | 'edit', words: number, date = ctx.today) {
   const entry = ctx.db.get<{ id: number }>(
-    'SELECT id FROM entries WHERE doc_id = ? AND project_id = ? AND date = ? AND kind = ?', doc.id, doc.projectId, ctx.today, kind);
+    'SELECT id FROM entries WHERE doc_id = ? AND project_id = ? AND date = ? AND kind = ?', doc.id, doc.projectId, date, kind);
   if (entry) ctx.db.run('UPDATE entries SET words = words + ? WHERE id = ?', words, entry.id);
   else ctx.db.run(
     `INSERT INTO entries (user_id, project_id, doc_id, date, kind, words, note) VALUES (?, ?, ?, ?, ?, ?, 'Counted from Google Docs')`,
-    ctx.user.id, doc.projectId, doc.id, ctx.today, kind, words);
+    ctx.user.id, doc.projectId, doc.id, date, kind, words);
 }
 
 export const docOps = [
@@ -95,6 +103,22 @@ export const docOps = [
         return { doc: getDoc(ctx, doc.id) };
       });
     },
+  }),
+  operation({
+    name: 'move_doc_words', method: 'post', path: '/entries/:id/move', tag: 'Google Docs',
+    title: 'Move Google Docs words to the day before',
+    description: 'Move some or all of the words in a Google Docs writing session to the day before, for writing that was only counted after midnight. XP, streaks and goals are recalculated.',
+    input: z.object({ id, words: z.number().int().min(1).max(10_000_000).describe('How many of the session’s words to move') }),
+    output: z.object({ rewards: Rewards }),
+    run: (ctx, input) => withRewards(ctx, () => {
+      const entry = getEntry(ctx, input.id);
+      if (entry.docId === null || entry.kind !== 'write') throw new ApiError(400, 'Only writing counted from a Google Doc can be moved this way. Edit the session’s day instead.');
+      if (input.words > entry.words) throw new ApiError(400, `This session only has ${entry.words} words.`);
+      addToDay(ctx, { id: entry.docId, projectId: entry.projectId }, 'write', input.words, addDays(entry.date, -1));
+      if (input.words === entry.words && entry.minutes === 0) ctx.db.run('DELETE FROM entries WHERE id = ?', entry.id);
+      else ctx.db.run('UPDATE entries SET words = words - ? WHERE id = ?', input.words, entry.id);
+      return {};
+    }),
   }),
   operation({
     name: 'unlink_doc', method: 'delete', path: '/docs/:id', tag: 'Google Docs',

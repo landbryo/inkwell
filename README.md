@@ -124,13 +124,14 @@ For oauth2-proxy handling the requests itself, that is `--skip-auth-route='GET=^
 
 An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day. Inkwell needs an `https` address for this, or `localhost`.
 
-1. On a project's page, choose **Get the extension** and add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/inkwell-for-google-docs/aeaelhpedcclldiojfloeapfhgjlchch). It works with any Inkwell server.
+1. On the Today page or under Settings, choose **Get the extension** and add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/inkwell-for-google-docs/aeaelhpedcclldiojfloeapfhgjlchch). It works with any Inkwell server.
 2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser that can only see your linked docs and send their word counts. **Disconnect** in the extension revokes it, or you can do that under Settings.
 3. Paste the link to your Google Doc on the project's page.
 
 While the browser is open, the extension asks Google for a plain-text copy of each linked doc every 5 minutes, with the Google account you're already signed in to. It counts the words on your computer and sends only the number to Inkwell.
 
 - The first count is a starting point and earns no XP. After that, added words are writing and removed words are editing.
+- Words land on the day they're counted. If you wrote some just before midnight, choose **Wrote some of this yesterday?** on that session on the Today page.
 - Text pasted into a doc counts as writing, because only the total is known. Delete that day's entry if it wasn't.
 - What the extension reads and keeps is in its [privacy policy](docs/extension-privacy.md).
 - Every tab in Google's plain-text copy counts, so keep notes you don't want counted in another doc.

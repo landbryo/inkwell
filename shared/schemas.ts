@@ -88,6 +88,7 @@ export const Entry = z.object({
   projectTitle: z.string(),
   sceneId: id.nullable(),
   sceneTitle: z.string().nullable(),
+  docId: id.nullable().describe('The linked Google Doc these words were counted in, or null if they were logged another way'),
 }).meta({ id: 'Entry' });
 
 export const Doc = z.object({
@@ -204,6 +205,7 @@ export const Dashboard = z.object({
   leaderboard: z.array(LeaderRow).describe("This week's words"),
   challenges: z.array(Challenge),
   recent: z.array(Entry),
+  extensionConnected: z.boolean().describe('Whether the Google Docs extension is connected, or has counted a doc that is still linked'),
 }).meta({ id: 'Dashboard' });
 
 export const Stats = z.object({
