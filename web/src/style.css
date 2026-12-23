@@ -64,9 +64,10 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; ali
 .empty h3 { color: var(--text); margin-bottom: 0.25rem; }
 
 /* Controls */
-button { font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 0.5rem 1rem; min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
+button, .button { font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 0.5rem 1rem; min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
 button:hover:not(:disabled) { border-color: var(--ink); }
 button:disabled { opacity: 0.5; cursor: default; }
+.button { display: inline-flex; align-items: center; text-decoration: none; }
 .primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .primary:hover:not(:disabled) { filter: brightness(1.12); }
 .quiet { background: none; border-color: transparent; color: var(--muted); font-weight: 500; padding-inline: 0.6rem; }
@@ -262,6 +263,7 @@ dialog::backdrop { background: rgb(10 11 25 / 0.55); }
 .dialog-body { padding: 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
 .dialog-body > header { display: flex; justify-content: space-between; align-items: center; }
 .dialog-body h2 { font-size: 1.5rem; }
+.steps { list-style: decimal; padding-left: 1.4rem; display: grid; gap: 0.6rem; }
 .celebration { display: grid; gap: 1.1rem; }
 .big { font-size: 1.35rem; }
 .won { display: grid; gap: 0.75rem; }

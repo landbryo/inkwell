@@ -130,6 +130,22 @@ const MIGRATIONS = [
     PRIMARY KEY (issuer, subject)
   ) WITHOUT ROWID;
   `,
+  // Google Docs whose words the browser extension counts. An entry points at the doc it was counted from.
+  `
+  CREATE TABLE docs (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    google_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    words INTEGER,
+    checked_at TEXT,
+    UNIQUE (user_id, google_id)
+  );
+  CREATE INDEX docs_project ON docs(project_id);
+  ALTER TABLE entries ADD COLUMN doc_id INTEGER REFERENCES docs(id) ON DELETE SET NULL;
+  CREATE INDEX entries_doc ON entries(doc_id);
+  `,
 ];
 
 export class Db {

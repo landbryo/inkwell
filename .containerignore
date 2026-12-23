@@ -7,3 +7,4 @@ demo-data/
 *.db-shm
 .env
 .git/
+dist-extension/

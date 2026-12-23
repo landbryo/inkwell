@@ -88,6 +88,16 @@ export const Entry = z.object({
   sceneTitle: z.string().nullable(),
 }).meta({ id: 'Entry' });
 
+export const Doc = z.object({
+  id,
+  projectId: id,
+  projectTitle: z.string(),
+  name: z.string().describe('What the writer calls it, or empty'),
+  googleId: z.string().describe('The document’s id in its Google Docs address'),
+  words: count.nullable().describe('Words at the last count, or null if it hasn’t been counted yet'),
+  checkedAt: z.iso.datetime().nullable(),
+}).meta({ id: 'Doc' });
+
 export const Goal = z.object({
   id,
   type: GoalType,
@@ -250,6 +260,7 @@ export type Project = z.infer<typeof Project>;
 export type Scene = z.infer<typeof Scene>;
 export type ProjectDetail = z.infer<typeof ProjectDetail>;
 export type Entry = z.infer<typeof Entry>;
+export type Doc = z.infer<typeof Doc>;
 export type GoalType = z.infer<typeof GoalType>;
 export type GoalStatus = z.infer<typeof GoalStatus>;
 export type Goal = z.infer<typeof Goal>;

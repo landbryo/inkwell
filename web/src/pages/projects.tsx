@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Dashboard, GoalType, Project, ProjectDetail, Rewards, Scene, SceneStatus } from '../../../shared/schemas.ts';
 import { del, patch, post, useApi } from '../api.ts';
+import { LinkedDocs } from '../components/docs.tsx';
 import { NewGoal } from '../components/goals.tsx';
 import { Dialog, Empty, Field, Form, Loading, Page } from '../components/ui.tsx';
 import { num, plural } from '../format.ts';
@@ -115,6 +116,7 @@ export function ProjectPage({ id }: { id: number }) {
           <Field label="New scene"><input required maxLength={120} value={title} onInput={(e) => setTitle(e.currentTarget.value)} /></Field>
         </Form>
       </section>
+      <LinkedDocs projectId={id} onChange={reload} />
       <div class="actions">
         {project.status === 'active'
           ? <><button onClick={() => setStatus('finished')}>Mark as finished</button><button class="quiet" onClick={() => setStatus('archived')}>Archive</button></>

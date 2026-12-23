@@ -6,3 +6,4 @@ demo-data/
 *.db-wal
 *.db-shm
 .env
+dist-extension/

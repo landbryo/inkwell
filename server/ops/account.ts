@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { INK_IDS, INKS } from '../../shared/inks.ts';
 import {
-  Access, ApiToken, Entry, Goal, Invite, Member, Ok, Project, Scene, Session, User,
+  Access, ApiToken, Doc, Entry, Goal, Invite, Member, Ok, Project, Scene, Session, User,
 } from '../../shared/schemas.ts';
 import {
   checkPassword, createApiToken, createSession, endOtherSessions, endSession, hashPassword, randomCode, RateLimiter,
@@ -11,6 +11,7 @@ import type { Db } from '../db.ts';
 import { snapshot } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx, type UserRow } from '../operation.ts';
 import { goalProgress } from '../progress.ts';
+import { listDocs } from './docs.ts';
 import { listEntries, listProjects } from './writing.ts';
 
 export const username = z.string().trim().regex(/^[A-Za-z0-9_-]{3,24}$/, 'Use 3 to 24 letters, numbers, dashes or underscores.');
@@ -202,9 +203,10 @@ export const accountOps = [
   }),
   operation({
     name: 'export_data', method: 'get', path: '/export', tag: 'Profile',
-    title: 'Export everything', description: 'Get all of your projects, scenes, goals and logged sessions as JSON.',
+    title: 'Export everything', description: 'Get all of your projects, scenes, goals, logged sessions and linked docs as JSON.',
     output: z.object({
       exportedOn: z.string(), projects: z.array(Project), scenes: z.array(Scene), goals: z.array(Goal), entries: z.array(Entry),
+      docs: z.array(Doc),
     }),
     run: (ctx) => {
       const snap = snapshot(ctx.db, ctx.user.id, ctx.today);
@@ -217,6 +219,7 @@ export const accountOps = [
            FROM scenes s JOIN projects p ON p.id = s.project_id WHERE p.user_id = ? ORDER BY s.project_id, s.position`, ctx.user.id),
         goals: snap.goals.map((g) => goalProgress(g, snap.days, ctx.today)),
         entries: listEntries(ctx, -1),
+        docs: listDocs(ctx),
       };
     },
   }),
