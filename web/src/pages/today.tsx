@@ -39,7 +39,7 @@ export function Today() {
 
   const target = d.dailyTarget;
   const left = target === null ? 0 : Math.max(0, target - d.wordsToday);
-  const running = d.challenges.filter((c) => c.state === 'running' && c.joined);
+  const open = d.challenges.filter((c) => c.state !== 'upcoming' && !c.final && c.joined);
 
   return (
     <Page title={longDate(d.today)}>
@@ -94,11 +94,11 @@ export function Today() {
               label: <><Avatar ink={r.ink} level={r.level} /><Name>{r.userId === user.id ? 'You' : r.displayName}</Name></>,
             }))} />
             : <Empty title="It’s just you so far"><a href="/friends">Invite a friend</a> and see who writes more this week.</Empty>}
-          {running.map((c) => {
+          {open.map((c) => {
             const mine = c.rows.find((r) => r.userId === user.id)!;
             return (
               <a key={c.id} class="challenge-line" href="/friends"><b>{c.name}</b>
-                <span>{c.mode === 'team' ? `${num(c.total)} of ${score(c.teamTarget!, c.metric)} together` : `You’re #${mine.rank} of ${c.rows.length}`}, ends {shortDate(c.endDate)}</span></a>
+                <span>{c.mode === 'team' ? `${num(c.total)} of ${score(c.teamTarget!, c.metric)} together` : `You’re #${mine.rank} of ${c.rows.length}`}{c.state === 'ended' ? '. It’s over, but late writing still counts today' : `, ends ${shortDate(c.endDate)}`}</span></a>
             );
           })}
         </section>

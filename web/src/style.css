@@ -142,6 +142,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .count { font-size: 3.5rem; font-weight: 700; line-height: 1; }
 .hero-foot { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: inherit; border-top: 1.5px solid var(--line); padding-top: 1.25rem; align-items: center; }
 .log-top { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; justify-content: space-between; }
+.log-day { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; }
+.log-day details[open] { flex-basis: 100%; }
 .amount { font-size: 1.5rem; font-weight: 700; padding-block: 0; height: 2.75rem; }
 .amount::placeholder { font-weight: 400; }
 .sprint { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.95rem; flex-wrap: wrap; }

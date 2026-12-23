@@ -153,6 +153,11 @@ const MIGRATIONS = [
   CREATE INDEX goals_scene ON goals(scene_id);
   UPDATE api_tokens SET access = 'counts' WHERE access = 'write' AND name = 'Google Docs extension';
   `,
+  // Scores as they stood when a challenge closed, so later changes to the log can't alter a result.
+  `
+  ALTER TABLE challenges ADD COLUMN final INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE challenge_members ADD COLUMN final_score INTEGER;
+  `,
 ];
 
 export class Db {

@@ -8,7 +8,7 @@ A self-hosted writing tracker that makes a game of it. Log your words, finish yo
 - **Counts your Google Docs**: link a story, and a [browser extension](#count-words-in-google-docs) logs what you write in it. Only the word count is sent.
 - **Charts**: words per day against your daily goal, progress against a steady pace, a year at a glance, and breakdowns by weekday and project.
 - **A game**: XP, levels, streaks with a built-in rest day, 24 seals to earn, and ink colours to unlock.
-- **Friends**: a leaderboard, races, team challenges and cheers. Friends see your word counts and wins, never your titles or notes.
+- **Friends**: a leaderboard, races, team challenges and cheers. Friends see your word counts and wins, never your titles or notes. Writing late on a challenge's last day still counts if it's logged the day after, and then the result is final.
 - **Installs like an app** on phones and computers, straight from the browser.
 - **Yours**: one small server and one SQLite file. No accounts elsewhere, no tracking, and nothing loaded from other sites.
 - **API and MCP first**: the web app is one client of a documented public API, and AI assistants get the same actions through MCP.

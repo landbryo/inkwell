@@ -211,7 +211,7 @@ export const writingOps = [
       words: z.number().int().min(-MAX_WORDS).max(MAX_WORDS).optional(),
       projectTotal: z.number().int().min(0).max(10_000_000).optional().describe('The project’s word count now, instead of words'),
       minutes: z.number().int().min(0).max(1440).default(0),
-      date: DateString.optional().describe('Defaults to today'),
+      date: DateString.optional().describe('The day it was written. Defaults to today; use an earlier day for writing that wasn’t logged at the time'),
       note: z.string().trim().max(500).default('').describe('Private note about the session'),
     }),
     output: z.object({ entry: Entry, rewards: Rewards }),

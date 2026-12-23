@@ -56,7 +56,7 @@ export const goalOps = [
   operation({
     name: 'get_dashboard', method: 'get', path: '/dashboard', tag: 'Progress',
     title: 'Get today’s overview',
-    description: 'Everything about today in one call: words, streak, level, goals, recent sessions, this week’s leaderboard and running challenges.',
+    description: 'Everything about today in one call: words, streak, level, goals, recent sessions, this week’s leaderboard, and challenges that are running, coming up or still open for late writing.',
     output: Dashboard,
     run: (ctx) => {
       const { today } = ctx;
@@ -78,7 +78,7 @@ export const goalOps = [
         projects: listProjects(ctx).filter((p) => p.status === 'active'),
         leaderboard: leaderboard(ctx, 'week', 'words', historyOf),
         challenges: ctx.db.all<ChallengeRow>(
-          `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date`, today).map((c) => challengeView(ctx, c, historyOf)),
+          `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date`, addDays(today, -1)).map((c) => challengeView(ctx, c, historyOf)),
         recent: listEntries(ctx, 5),
       };
     },

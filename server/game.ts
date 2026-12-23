@@ -3,7 +3,7 @@
 import { INKS } from '../shared/inks.ts';
 import type { InkId } from '../shared/inks.ts';
 import type { Badge, Challenge, LeaderRow, LevelInfo, Metric, Rewards, Streak } from '../shared/schemas.ts';
-import { addDays, weekStart } from './dates.ts';
+import { addDays, todayIn, weekStart } from './dates.ts';
 import type { Db } from './db.ts';
 import type { Ctx } from './operation.ts';
 import {
@@ -115,8 +115,7 @@ export function badgesFor(db: Db, userId: number, snap: Snapshot, today: string)
     goalsDone: finished.length,
     goalsEarly: finished.filter((g) => g.dueDate && g.completedOn! < g.dueDate).length,
     challenges: one('SELECT COUNT(*) AS n FROM challenge_members WHERE user_id = ?'),
-    // Looking through finished races is slow, and a seal is never taken back.
-    wins: Number(earned.has('winner') || hasWonRace(db, userId, today)),
+    wins: Number(earned.has('winner') || hasWonRace(db, userId)),
     cheers: one('SELECT COUNT(DISTINCT event_id) AS n FROM cheers WHERE user_id = ?'),
   };
   return BADGES.map(({ value, ...def }) => ({
@@ -166,17 +165,20 @@ export function withRewards<T extends object>(ctx: Ctx, change: () => T): T & { 
 
 interface Person { id: number; display_name: string; ink: InkId }
 
-function rank(historyOf: Histories, people: Person[], metric: Metric, from: string, to: string): LeaderRow[] {
-  const rows = people.map((p) => {
-    const snap = historyOf(p.id);
-    let score = 0;
-    if (metric === 'xp') score = sumBetween(snap.xp, from, to);
-    else for (const [date, d] of snap.days) {
-      if (date < from || date > to) continue;
-      score += metric === 'words' ? d.words : d.active ? 1 : 0;
-    }
-    return { userId: p.id, displayName: p.display_name, ink: p.ink, level: snap.level.level, score, rank: 1 };
-  }).sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName));
+function scoreFrom(snap: Snapshot, metric: Metric, from: string, to: string): number {
+  if (metric === 'xp') return sumBetween(snap.xp, from, to);
+  let score = 0;
+  for (const [date, d] of snap.days) {
+    if (date < from || date > to) continue;
+    score += metric === 'words' ? d.words : d.active ? 1 : 0;
+  }
+  return score;
+}
+
+function rank<P extends Person>(historyOf: Histories, people: P[], scoreOf: (person: P) => number): LeaderRow[] {
+  const rows = people.map((p) => (
+    { userId: p.id, displayName: p.display_name, ink: p.ink, level: historyOf(p.id).level.level, score: scoreOf(p), rank: 1 }
+  )).sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName));
   // Equal scores share a rank.
   rows.forEach((row, i) => (row.rank = i > 0 && rows[i - 1]!.score === row.score ? rows[i - 1]!.rank : i + 1));
   return rows;
@@ -186,7 +188,7 @@ export function leaderboard(ctx: Ctx, period: 'week' | 'month' | 'all', metric: 
   const from = period === 'week' ? weekStart(ctx.today) : period === 'month' ? `${ctx.today.slice(0, 7)}-01` : '0000-01-01';
   const people = ctx.db.all<Person>(
     'SELECT id, display_name, ink FROM users WHERE disabled = 0 AND (on_leaderboards = 1 OR id = ?)', ctx.user.id);
-  return rank(historyOf, people, metric, from, ctx.today);
+  return rank(historyOf, people, (p) => scoreFrom(historyOf(p.id), metric, from, ctx.today));
 }
 
 export interface ChallengeRow {
@@ -200,37 +202,65 @@ export interface ChallengeRow {
   team_target: number | null;
   start_date: string;
   end_date: string;
+  /** 1 once its scores are saved and can't change. */
+  final: number;
 }
 
 export const CHALLENGE_SQL = 'SELECT c.*, u.display_name AS creator FROM challenges c JOIN users u ON u.id = c.created_by';
 
 export function challengeView(ctx: Ctx, row: ChallengeRow, historyOf = histories(ctx.db, ctx.today)): Challenge {
-  const people = challengePeople(ctx.db, row.id);
-  const rows = rank(historyOf, people, row.metric, row.start_date, row.end_date);
+  const members = challengeMembers(ctx.db, row.id);
+  const people = members.filter((m) => !m.disabled);
+  // Someone paused after it closed is hidden, but still holds their place.
+  const all = row.final
+    ? rank(historyOf, members, (m) => m.final_score ?? 0)
+    : rank(historyOf, people, (m) => scoreFrom(historyOf(m.id), row.metric, row.start_date, row.end_date));
   return {
     id: row.id, name: row.name, description: row.description, metric: row.metric, mode: row.mode,
     teamTarget: row.team_target, startDate: row.start_date, endDate: row.end_date,
     state: ctx.today < row.start_date ? 'upcoming' : ctx.today > row.end_date ? 'ended' : 'running',
+    closesOn: closesOn(row), final: row.final === 1,
     joined: people.some((p) => p.id === ctx.user.id),
     canDelete: row.created_by === ctx.user.id || ctx.user.is_admin === 1,
     createdBy: row.creator,
-    rows,
-    total: rows.reduce((sum, r) => sum + r.score, 0),
+    rows: all.filter((r) => people.some((p) => p.id === r.userId)),
+    total: all.reduce((sum, r) => sum + r.score, 0),
   };
 }
 
-const challengePeople = (db: Db, id: number) => db.all<Person>(
-  `SELECT u.id, u.display_name, u.ink FROM challenge_members m JOIN users u ON u.id = m.user_id
-   WHERE m.challenge_id = ? AND u.disabled = 0`, id);
+interface ChallengeMember extends Person { disabled: number; tz: string; final_score: number | null }
 
-function hasWonRace(db: Db, userId: number, today: string): boolean {
+const challengeMembers = (db: Db, id: number) => db.all<ChallengeMember>(
+  `SELECT u.id, u.display_name, u.ink, u.disabled, u.tz, m.final_score
+   FROM challenge_members m JOIN users u ON u.id = m.user_id WHERE m.challenge_id = ?`, id);
+
+/** Writing done late on the last day can still be logged the day after. */
+const closesOn = (row: ChallengeRow) => addDays(row.end_date, 1);
+
+/** Saves the scores of every challenge whose closing day is over for all its members, wherever they live. */
+export function closeChallenges(db: Db, now = new Date()) {
+  const today = todayIn('UTC', now);
+  // Nowhere is more than a day ahead of UTC, so later ones can't be due yet.
+  const ended = db.all<ChallengeRow>(`${CHALLENGE_SQL} WHERE c.final = 0 AND c.end_date < ?`, today);
+  const due = ended.map((row) => ({ row, members: challengeMembers(db, row.id) }))
+    .filter(({ row, members }) => members.every((m) => m.disabled || todayIn(m.tz, now) > closesOn(row)));
+  if (due.length === 0) return;
   const historyOf = histories(db, today);
-  const ended = db.all<ChallengeRow>(
-    `${CHALLENGE_SQL} JOIN challenge_members m ON m.challenge_id = c.id
-     WHERE m.user_id = ? AND c.mode = 'race' AND c.end_date < ?`, userId, today);
-  return ended.some((c) => {
-    const rows = rank(historyOf, challengePeople(db, c.id), c.metric, c.start_date, c.end_date);
-    const mine = rows.find((r) => r.userId === userId);
-    return rows.length > 1 && mine?.rank === 1 && mine.score > 0;
+  db.tx(() => {
+    for (const { row, members } of due) {
+      for (const m of members) {
+        db.run('UPDATE challenge_members SET final_score = ? WHERE challenge_id = ? AND user_id = ?',
+          scoreFrom(historyOf(m.id), row.metric, row.start_date, row.end_date), row.id, m.id);
+      }
+      db.run('UPDATE challenges SET final = 1 WHERE id = ?', row.id);
+    }
   });
 }
+
+/** Only closed races count, because a seal is never taken back. */
+const hasWonRace = (db: Db, userId: number): boolean => db.get(
+  `SELECT 1 FROM challenges c JOIN challenge_members mine ON mine.challenge_id = c.id
+   WHERE mine.user_id = ? AND c.mode = 'race' AND c.final = 1 AND mine.final_score > 0
+     AND (SELECT COUNT(*) FROM challenge_members WHERE challenge_id = c.id) > 1
+     AND mine.final_score = (SELECT MAX(final_score) FROM challenge_members WHERE challenge_id = c.id)
+   LIMIT 1`, userId) !== undefined;

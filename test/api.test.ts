@@ -177,8 +177,9 @@ test('races rank people, team challenges add up, and a finished race has a winne
   const team = (await ben.post('/challenges', { name: 'Together', mode: 'team', teamTarget: 2000, endDate: today })).body.challenge;
   assert.equal((await ada.post(`/challenges/${team.id}/join`)).body.challenge.total, 1000);
 
-  db.run('UPDATE challenges SET start_date = ?, end_date = ?', addDays(today, -3), addDays(today, -1));
-  await ben.post('/entries', { projectId: pb, words: 50, date: addDays(today, -1) });
+  await ben.post('/entries', { projectId: pb, words: 50, date: addDays(today, -2) });
+  db.run('UPDATE challenges SET start_date = ?, end_date = ?', addDays(today, -4), addDays(today, -2));
+  await ben.post('/entries', { projectId: pb, words: 50 });
   const badges = (await ben.get('/badges')).body;
   assert.ok(badges.find((b: any) => b.id === 'winner').earnedOn);
 });
