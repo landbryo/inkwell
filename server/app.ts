@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
-import { apiTokenUser, networkOf, SESSION_DAYS, sessionUserId } from './auth.ts';
+import { apiTokenUser, isLoopback, networkOf, SESSION_DAYS, sessionUserId } from './auth.ts';
 import type { Access } from '../shared/schemas.ts';
 import type { Db } from './db.ts';
 import { mcpHandler } from './mcp.ts';
@@ -42,8 +42,11 @@ export function createApp(db: Db, options: AppOptions = {}) {
 
   const clientIp = (c: Context): string => {
     if (options.trustProxy) {
-      const forwarded = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim();
-      if (forwarded) return networkOf(forwarded);
+      const hops = (c.req.header('x-forwarded-for') ?? '').split(',').map((hop) => hop.trim()).filter(Boolean);
+      // Each proxy adds who connected to it, so only the end can be trusted, and one proxy
+      // passing requests to another on the same machine adds a loopback address.
+      const visitor = hops.findLast((hop) => !isLoopback(hop)) ?? hops.at(-1);
+      if (visitor) return networkOf(visitor);
     }
     try {
       return networkOf(getConnInfo(c).remote.address ?? 'unknown');
@@ -185,7 +188,7 @@ export function createApp(db: Db, options: AppOptions = {}) {
       await next();
       if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');
     });
-    app.use(serveStatic({ root }));
+    app.use(serveStatic({ root, precompressed: true }));
     app.get('/assets/*', (c) => c.notFound());
     app.get('*', serveStatic({ root, path: 'index.html' }));
   }

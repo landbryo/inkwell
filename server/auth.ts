@@ -164,6 +164,8 @@ export class SlowLane {
   }
 }
 
+export const isLoopback = (address: string) => /^(::ffff:)?127\.|^::1$/i.test(address);
+
 /**
  * What to count an address under. One home or phone connection has a whole IPv6 /64 to pick
  * addresses from, so those count as one.

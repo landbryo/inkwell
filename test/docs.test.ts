@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countWords } from '../extension/count.ts';
+import { operations } from '../server/operations.ts';
 import { testApp } from './helpers.ts';
 
 const GOOGLE_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcde';
 const url = `https://docs.google.com/document/d/${GOOGLE_ID}/edit?tab=t.0#heading=h.1`;
 
 async function linked(project: object = {}) {
-  const { join } = testApp();
+  const { app, client, join } = testApp();
   const ada = await join('ada');
   const { id: projectId } = (await ada.post('/projects', { title: 'Novel', ...project })).body;
   const doc = (await ada.post(`/projects/${projectId}/docs`, { url })).body;
   const count = async (words: number, docId = doc.id) => (await ada.post(`/docs/${docId}/words`, { words })).body;
   const total = async () => (await ada.get(`/projects/${projectId}`)).body.project.totalWords;
   const entries = async () => (await ada.get('/entries')).body.map((e: any) => [e.kind, e.words]);
-  return { join, ada, projectId, doc, count, total, entries };
+  return { app, client, join, ada, projectId, doc, count, total, entries };
 }
 
 test('the first count is a starting point, and later ones are logged as one entry a day', async () => {
@@ -84,6 +85,27 @@ test('links are checked, linked once, and private to their writer', async () => 
   assert.equal((await ben.post(`/docs/${doc.id}/words`, { words: 1 })).status, 404);
   assert.equal((await ben.del(`/docs/${doc.id}`)).status, 404);
   assert.equal((await ben.post(`/projects/${projectId}/docs`, { url })).status, 404);
+});
+
+test('a word-count token can only count words, and can revoke itself', async () => {
+  const { app, client, ada, doc } = await linked();
+  const { token } = (await ada.post('/account/tokens', { name: 'Google Docs extension', access: 'counts' })).body;
+  const extension = client(token);
+  assert.equal((await extension.get('/docs')).body.length, 1);
+  assert.equal((await extension.post(`/docs/${doc.id}/words`, { words: 10 })).status, 200);
+  for (const op of operations) {
+    if (['list_docs', 'record_doc_words', 'revoke_this_token'].includes(op.name)) continue;
+    const res = await app.request(`/api/v1${op.path.replace(/:\w+/g, '1')}`, {
+      method: op.method.toUpperCase(), headers: { authorization: `Bearer ${token}`, 'x-inkwell': '1' },
+    });
+    assert.equal(res.status, 403, op.name);
+  }
+  assert.equal((await app.request('/mcp', { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status, 403);
+
+  assert.equal((await ada.post('/token/revoke')).status, 403);
+  assert.equal((await extension.post('/token/revoke')).status, 200);
+  assert.equal((await extension.get('/docs')).status, 401);
+  assert.equal((await ada.get('/account/tokens')).body.length, 0);
 });
 
 test('counting words in Google’s plain text', () => {

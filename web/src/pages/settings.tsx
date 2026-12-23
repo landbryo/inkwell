@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
 import { INKS } from '../../../shared/inks.ts';
-import type { ApiToken, Dashboard, Member, SignInMethods, User } from '../../../shared/schemas.ts';
+import type { ApiToken, LevelInfo, Member, SignInMethods, User } from '../../../shared/schemas.ts';
 import { del, get, patch, post, useApi } from '../api.ts';
 import { Avatar, Choice, Field, Form, Page } from '../components/ui.tsx';
 import { shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
 import { goToProvider } from '../provider.ts';
+
+const ACCESS = { read: 'Read only', write: 'Read and change', counts: 'Only sends word counts' };
 
 function download(name: string, type: string, text: string) {
   const link = document.createElement('a');
@@ -76,7 +78,7 @@ function Tokens() {
       </Form>
       {made && <div class="note" role="status"><p>Copy this token now. It won’t be shown again.</p><code class="secret">{made}</code></div>}
       <ul class="list">{data?.map((t) => (
-        <li key={t.id}><span><b>{t.name}</b> <span class="muted">{t.access === 'read' ? 'Read only' : 'Read and change'} · {t.lastUsedOn ? `Used ${shortDate(t.lastUsedOn)}` : 'Never used'}</span></span>
+        <li key={t.id}><span><b>{t.name}</b> <span class="muted">{ACCESS[t.access]} · {t.lastUsedOn ? `Used ${shortDate(t.lastUsedOn)}` : 'Never used'}</span></span>
           <button class="quiet" onClick={async () => { await del(`/account/tokens/${t.id}`); reload(); }}>Revoke</button></li>
       ))}</ul>
     </section>
@@ -118,7 +120,7 @@ function Members() {
               && <button class="quiet" onClick={() => toggleAdmin(m)}>{m.isAdmin ? 'Remove admin' : 'Make admin'}</button>}
             {m.id !== user.id && <>
             <button class="quiet" onClick={async () => {
-              if (!confirm(`Reset the password for ${m.displayName}? They’ll be signed out.`)) return;
+              if (!confirm(`Reset the password for ${m.displayName}? They’ll be signed out, and their apps and assistants disconnected.`)) return;
               const { temporaryPassword } = await post<{ temporaryPassword: string }>(`/members/${m.id}/reset-password`);
               setTemporary({ name: m.displayName, password: temporaryPassword });
             }}>Reset password</button>
@@ -132,11 +134,12 @@ function Members() {
 export function Settings({ onSignOut }: { onSignOut: () => void }) {
   const { user, setUser, signIn } = useGame();
   const { data: methods, reload: reloadMethods } = useApi<SignInMethods>('/account/sign-in-methods');
-  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const { data: progress } = useApi<LevelInfo>('/level');
   const [name, setName] = useState(user.displayName);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
+  const [disconnectApps, setDisconnectApps] = useState(true);
   const [message, setMessage] = useState('');
-  const level = dash?.level.level ?? 1;
+  const level = progress?.level ?? 1;
   const update = async (change: object) => setUser(await patch<User>('/profile', change));
 
   return (
@@ -164,14 +167,16 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
         <h2>Password</h2>
         <Form submit="Change password" onSubmit={async () => {
           setMessage('');
-          await post('/account/password', passwords);
+          await post('/account/password', { ...passwords, disconnectApps });
           setPasswords({ currentPassword: '', newPassword: '' });
-          setMessage('Password changed. You’ve been signed out on other devices.');
+          setMessage(`Password changed. You’ve been signed out on other devices${disconnectApps ? ', and apps and assistants are disconnected' : ''}.`);
         }}>
           <div class="row">
             <Field label="Current password"><input type="password" required autoComplete="current-password" value={passwords.currentPassword} onInput={(e) => setPasswords({ ...passwords, currentPassword: e.currentTarget.value })} /></Field>
             <Field label="New password"><input type="password" required minLength={8} autoComplete="new-password" value={passwords.newPassword} onInput={(e) => setPasswords({ ...passwords, newPassword: e.currentTarget.value })} /></Field>
           </div>
+          <label class="check"><input type="checkbox" checked={disconnectApps} onChange={(e) => setDisconnectApps(e.currentTarget.checked)} />
+            Also disconnect apps, assistants and the Google Docs extension</label>
           {message && <p role="status">{message}</p>}
         </Form>
       </section>}

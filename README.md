@@ -66,7 +66,8 @@ Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is n
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | All addresses | Address to listen on, such as `127.0.0.1` for this machine only |
 | `DATA_DIR` | `./data` (`/data` in the container) | Folder for the database |
-| `TRUST_PROXY` | `false` | Set to `true` only behind a reverse proxy, so sign-in limits apply per visitor |
+| `TRUST_PROXY` | `false` | Set to `true` only behind a reverse proxy, so sign-in limits apply per visitor. Without it, everyone behind the proxy shares one limit. Several proxies in a row are fine if they run on one machine |
+| `BACKUPS_KEPT` | `30` | How many backups to keep in the data folder. Older ones are deleted when a new one is made |
 | `PASSWORD_SIGN_IN` | `true` | Set to `false` to sign in only through a provider |
 
 The settings that start with `OIDC_`, and `PUBLIC_URL`, are explained under [sign-in providers](#sign-in-with-pocket-id-or-another-provider).
@@ -105,7 +106,7 @@ If the provider is lost for good, set `PASSWORD_SIGN_IN=true` and reset the admi
 An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day. Inkwell needs an `https` address for this, or `localhost`.
 
 1. On a project's page, choose **Get the extension** and follow the steps.
-2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser, which you can revoke under Settings.
+2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser that can only see your linked docs and send their word counts. **Disconnect** in the extension revokes it, or you can do that under Settings.
 3. Paste the link to your Google Doc on the project's page.
 
 While the browser is open, the extension asks Google for a plain-text copy of each linked doc every 5 minutes, with the Google account you're already signed in to. It counts the words on your computer and sends only the number to Inkwell.
@@ -124,7 +125,7 @@ podman exec inkwell node scripts/backup.ts   # with Podman
 pnpm backup                                  # with Node.js
 ```
 
-This is safe while Inkwell is running and saves a copy in the data folder, under `backups`. Copy it to another machine from there. With Podman, `podman cp inkwell:/data/backups .` gets the copies out.
+This is safe while Inkwell is running and saves a copy in the data folder, under `backups`, where the newest 30 are kept. The database and its backups can only be read by the account Inkwell runs as. Copy it to another machine from there. With Podman, `podman cp inkwell:/data/backups .` gets the copies out.
 
 To update with Podman:
 
@@ -161,7 +162,9 @@ claude mcp add --transport http inkwell http://localhost:3000/mcp \
   --header "Authorization: Bearer inkw_..."
 ```
 
-Then ask things like "log 600 words on my novel" or "how far behind am I on my June goal?" A read-only token only offers the tools that read. Tokens can't manage passwords, invites, members or other tokens. Clients that can only sign in with OAuth aren't supported yet.
+Then ask things like "log 600 words on my novel" or "how far behind am I on my June goal?" A read-only token only offers the tools that read. Tokens can't manage passwords, invites, members or other tokens. Changing your password revokes your tokens unless you choose to keep them, and an admin resetting it always does.
+
+Assistants also see text other members wrote, such as challenge names. Inkwell tells them not to act on it, but a read-only token is the safest choice for one that doesn't need to log writing. Clients that can only sign in with OAuth aren't supported yet.
 
 ## How the game works
 

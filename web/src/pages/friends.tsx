@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
-import type { Challenge, ChallengeMode, CheerKind, Dashboard, FeedItem, Invite, LeaderRow, Metric, Rewards } from '../../../shared/schemas.ts';
+import type { Challenge, ChallengeMode, CheerKind, FeedItem, Invite, LeaderRow, Metric, Rewards } from '../../../shared/schemas.ts';
 import { del, post, useApi } from '../api.ts';
 import { Bars } from '../components/charts.tsx';
 import { Avatar, Choice, Dialog, Empty, Field, Form, Loading, Meter, Page } from '../components/ui.tsx';
-import { addDays, dueText, num, score, shortDate } from '../format.ts';
+import { addDays, dueText, num, score, shortDate, todayIn } from '../format.ts';
 import { useGame } from '../game.ts';
 
 const METRICS: { value: Metric; label: string }[] = [
@@ -142,9 +142,9 @@ export function Friends() {
   if (board.data && board.data !== shown?.rows) setShown({ rows: board.data, metric });
   const challenges = useApi<Challenge[]>('/challenges');
   const feed = useApi<FeedItem[]>('/feed?limit=12');
-  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const today = todayIn(useGame().user.timeZone);
   const [adding, setAdding] = useState(false);
-  if (!shown || !challenges.data || !feed.data || !dash) return <Loading error={board.error ?? challenges.error ?? feed.error} />;
+  if (!shown || !challenges.data || !feed.data) return <Loading error={board.error ?? challenges.error ?? feed.error} />;
   return (
     <Page title="Friends">
       <section>
@@ -158,15 +158,15 @@ export function Friends() {
       <section>
         <header class="section-head"><h2>Challenges</h2><button class="small" onClick={() => setAdding(true)}>New challenge</button></header>
         {challenges.data.length === 0 && <Empty title="No challenges yet">Race to the most words this week, or team up on one big target.</Empty>}
-        <ul class="challenges">{challenges.data.map((c) => <ChallengeCard key={c.id} challenge={c} today={dash.today} onChange={challenges.reload} />)}</ul>
+        <ul class="challenges">{challenges.data.map((c) => <ChallengeCard key={c.id} challenge={c} today={today} onChange={challenges.reload} />)}</ul>
       </section>
       <div class="columns">
         <section><h2>Latest wins</h2>
-          {feed.data.length > 0 ? <Feed items={feed.data} today={dash.today} onChange={feed.reload} />
+          {feed.data.length > 0 ? <Feed items={feed.data} today={today} onChange={feed.reload} />
             : <Empty title="Quiet so far">Levels, seals and finished goals show up here.</Empty>}</section>
         {signIn.invites && <Invites />}
       </div>
-      {adding && <NewChallenge today={dash.today} onClose={() => setAdding(false)} onCreated={challenges.reload} />}
+      {adding && <NewChallenge today={today} onClose={() => setAdding(false)} onCreated={challenges.reload} />}
     </Page>
   );
 }

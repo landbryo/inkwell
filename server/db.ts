@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
@@ -159,7 +159,19 @@ export class Db {
   readonly raw: DatabaseSync;
 
   constructor(path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    if (path !== ':memory:') {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      // It holds private notes, so only its owner may read it. SQLite gives the files beside it the same access.
+      closeSync(openSync(path, 'a', 0o600));
+      for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+        try {
+          if (existsSync(file)) chmodSync(file, 0o600);
+        } catch (err) {
+          // Some shared folders don't allow it. That's no reason not to start.
+          console.warn(`Couldn’t make ${file} private: ${(err as Error).message}`);
+        }
+      }
+    }
     this.raw = new DatabaseSync(path);
     this.raw.exec(`
       PRAGMA journal_mode = WAL;
