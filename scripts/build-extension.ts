@@ -1,4 +1,4 @@
-// Builds the browser extension and packs it for download from the web app.
+// Builds the browser extension and packs it, for download from the web app and for the Chrome Web Store.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
@@ -56,5 +56,5 @@ function zip(files: { name: string; data: Buffer }[]): Buffer {
 
 const files = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
   .map((f) => join(f.parentPath, f.name)).sort()
-  .map((path) => ({ name: `inkwell-extension/${path.slice(outDir.length + 1).replaceAll('\\', '/')}`, data: readFileSync(path) }));
+  .map((path) => ({ name: path.slice(outDir.length + 1).replaceAll('\\', '/'), data: readFileSync(path) }));
 writeFileSync(join(root, 'dist', 'inkwell-extension.zip'), zip(files));

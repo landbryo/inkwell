@@ -1,5 +1,6 @@
 import { load, originPattern, save, type State } from './state.ts';
 
+const PRIVACY = 'https://github.com/landbryo/inkwell/blob/main/docs/extension-privacy.md';
 const app = document.getElementById('app')!;
 let busy = false;
 
@@ -22,9 +23,14 @@ function connectView(tab: chrome.tabs.Tab | undefined, state: State): Child[] {
   const url = tab?.url ? URL.parse(tab.url) : null;
   const usable = url && /^https?:$/.test(url.protocol) && !/(^|\.)google\.com$/.test(url.hostname);
   if (!usable) return [el('p', {}, 'Open your Inkwell in a tab, sign in, then click this icon again to connect.')];
+  if (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+    return [el('p', {}, 'The extension only sends word counts over a secure connection. Open your Inkwell at an address that starts with https.')];
+  }
   const server = url.origin;
   return [
-    el('p', {}, 'Is this tab your Inkwell? Connect it, and the words in your linked Google Docs are counted for you.'),
+    el('p', {}, 'Is this tab your Inkwell? Once connected, this extension reads the Google Docs you link there every 5 minutes, using your Google sign-in, and counts the words on this computer.'),
+    el('p', {}, `Only the word counts are sent, and only to ${url.host}. Your writing isn’t stored or sent.`),
+    el('p', {}, el('a', { href: PRIVACY, target: '_blank' }, 'Privacy policy')),
     el('div', { className: 'actions' }, el('button', {
       className: 'primary',
       disabled: busy,

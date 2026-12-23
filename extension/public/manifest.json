@@ -9,5 +9,5 @@
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["activeTab", "alarms", "scripting", "storage"],
   "host_permissions": ["https://docs.google.com/document/*", "https://*.googleusercontent.com/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"]
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
 }

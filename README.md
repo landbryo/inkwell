@@ -102,7 +102,7 @@ If the provider is lost for good, set `PASSWORD_SIGN_IN=true` and reset the admi
 
 ### Count words in Google Docs
 
-An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day.
+An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day. Inkwell needs an `https` address for this, or `localhost`.
 
 1. On a project's page, choose **Get the extension** and follow the steps.
 2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser, which you can revoke under Settings.
@@ -112,6 +112,7 @@ While the browser is open, the extension asks Google for a plain-text copy of ea
 
 - The first count is a starting point and earns no XP. After that, added words are writing and removed words are editing.
 - Text pasted into a doc counts as writing, because only the total is known. Delete that day's entry if it wasn't.
+- What the extension reads and keeps is in its [privacy policy](docs/extension-privacy.md).
 - Every tab in Google's plain-text copy counts, so keep notes you don't want counted in another doc.
 
 Google doesn't document that copy as an API, so it could change. Logging by hand always works.

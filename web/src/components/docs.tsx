@@ -14,7 +14,7 @@ function GetExtension({ onClose }: { onClose: () => void }) {
       <ol class="steps">
         <li>Unzip the download, and keep the folder somewhere it won’t be deleted.</li>
         <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on <b>Developer mode</b>.</li>
-        <li>Choose <b>Load unpacked</b> and pick the <b>inkwell-extension</b> folder.</li>
+        <li>Choose <b>Load unpacked</b> and pick the unzipped folder.</li>
         <li>Come back to this tab, click the Inkwell icon in the browser’s toolbar, and choose <b>Connect</b>. The icon may be inside the puzzle-piece menu.</li>
       </ol>
     </Dialog>
