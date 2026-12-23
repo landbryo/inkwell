@@ -64,6 +64,23 @@ test('once a race has closed, nothing logged, corrected or deleted changes its r
   assert.deepEqual((await ben.get('/challenges')).body[0].rows.map((r: any) => [r.displayName, r.rank]), [['ben', 2]]);
 });
 
+test('moving Google Docs words to the day before counts until a race closes', async () => {
+  const { db, ada, pa, endOn, scores } = await race();
+  const doc = (await ada.post(`/projects/${pa}/docs`, { url: `https://docs.google.com/document/d/${'a'.repeat(44)}/edit` })).body.id;
+  await ada.post(`/docs/${doc}/words`, { words: 0 });
+  await ada.post(`/docs/${doc}/words`, { words: 500 });
+  const { id } = (await ada.get('/entries')).body[0];
+  endOn(yesterday);
+  assert.equal((await ada.post(`/entries/${id}/move`, { words: 200 })).status, 200);
+  assert.deepEqual((await scores())[0], ['ada', 200, 1]);
+
+  db.run('UPDATE entries SET date = ? WHERE date = ?', twoDaysAgo, yesterday);
+  db.run('UPDATE entries SET date = ? WHERE id = ?', yesterday, id);
+  endOn(twoDaysAgo);
+  assert.equal((await ada.post(`/entries/${id}/move`, { words: 300 })).status, 200);
+  assert.deepEqual((await scores())[0], ['ada', 200, 1]);
+});
+
 test('XP races close too, whatever happens to goals later', async () => {
   const { ada, pa, endOn, scores } = await race('xp');
   await ada.post('/entries', { projectId: pa, words: 1000, date: twoDaysAgo });
