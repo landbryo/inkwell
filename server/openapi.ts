@@ -132,7 +132,7 @@ ${Object.keys(properties).length ? table(properties, required) : ''}
 <style>:root{color-scheme:light dark}body{font:16px/1.55 system-ui,sans-serif;max-width:54rem;margin:0 auto;padding:2rem 1rem}
 section{border-top:1px solid #8884;padding:.25rem 0 1rem}table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}td{padding:.35rem .75rem .35rem 0;vertical-align:top}
 h2{margin-top:3rem}code{font-size:.9em;overflow-wrap:anywhere}.route span,.access,small{opacity:.7}.route span{margin-left:1rem}pre{background:#8882;padding:1rem;overflow:auto;border-radius:6px}</style>
-<h1>Inkwell API</h1><p>Everything the web app does goes through this API. The same actions are MCP tools at <code>/mcp</code>, and a machine-readable description is at <a href="${BASE}/openapi.json">openapi.json</a>.</p>
+<p><a href="/">Back to Inkwell</a></p><h1>Inkwell API</h1><p>Everything the web app does goes through this API. The same actions are MCP tools at <code>/mcp</code>, and a machine-readable description is at <a href="${BASE}/openapi.json">openapi.json</a>.</p>
 <p>Make a token in Settings, then send it with each request:</p><pre>curl -H "Authorization: Bearer inkw_…" http://localhost:3000${BASE}/dashboard</pre>
 <p>A read-only token can use every GET request. Errors come back as <code>{ "error": "What went wrong" }</code> with a matching HTTP status.</p>
 ${sections}<h2>Types</h2>${types}</html>`;

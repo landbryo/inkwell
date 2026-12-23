@@ -27,7 +27,7 @@
 [data-ink='graphite'] { --ink: light-dark(#4b4f63, #b3b7cb); }
 
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 h1, h2, h3, .brand { font-family: 'Literata Variable', Georgia, serif; line-height: 1.2; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(1.6rem, 5vw, 2.1rem); font-weight: 650; overflow-wrap: anywhere; }
 h2 { font-size: 1.3rem; font-weight: 600; }
@@ -62,6 +62,10 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; ali
 .card { background: var(--surface); border-radius: var(--radius); padding: 1.25rem; }
 .empty { border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 1.25rem; color: var(--muted); }
 .empty h3 { color: var(--text); margin-bottom: 0.25rem; }
+
+.install-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.status-bar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 0.5rem 1rem; padding: 0.6rem 1.25rem; background: var(--highlight); color: #1b1d33; font-weight: 600; }
+.status-bar button { background: #1b1d33; border-color: #1b1d33; color: #fff; flex: none; }
 
 /* Controls */
 button, .button { font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 0.5rem 1rem; min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
