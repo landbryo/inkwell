@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DayPoint } from '../../../shared/schemas.ts';
 import { addDays, dayAndDate, monthName, num, plural, shortDate } from '../format.ts';
 
@@ -13,6 +13,17 @@ function useWidth() {
   }, []);
   return [ref, width] as const;
 }
+
+/** A tap leaves a value box open, so close it on the next tap elsewhere. A mouse closes it by leaving. */
+function useTapAway(ref: { current: HTMLElement | null }, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!ref.current!.contains(e.target as Node)) close(); };
+    addEventListener('pointerdown', away);
+    return () => removeEventListener('pointerdown', away);
+  }, [open]);
+}
+const unlessTouch = (close: () => void) => (e: PointerEvent) => { if (e.pointerType !== 'touch') close(); };
 
 /** Round axis steps such as 0, 500, 1,000. */
 function ticks(max: number): number[] {
@@ -45,6 +56,7 @@ const DayTable = ({ days, rows }: { days: DayPoint[]; rows?: (d: DayPoint, i: nu
 export function DailyBars({ days, height = 190 }: { days: DayPoint[]; height?: number }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
+  useTapAway(ref, hover !== null, () => setHover(null));
   const left = 44;
   const top = 20;
   const bottom = height - 24;
@@ -66,17 +78,17 @@ export function DailyBars({ days, height = 190 }: { days: DayPoint[]; height?: n
     if (last && last.target === d.target && last.to === i) last.to = i + 1;
     else spans.push({ from: i, to: i + 1, target: d.target });
   });
-  const point = hover === null ? null : days[hover]!;
+  const shown = hover === null ? null : days[hover]!;
+  const point = (e: { clientX: number; currentTarget: SVGSVGElement }) => {
+    const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / slot);
+    setHover(i >= 0 && i < days.length ? i : null);
+  };
 
   return (
     <div class="chart" ref={ref}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={`Words per day from ${shortDate(days[0]!.date)} to ${shortDate(days.at(-1)!.date)}`}
-          onPointerLeave={() => setHover(null)}
-          onPointerMove={(e) => {
-            const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / slot);
-            setHover(i >= 0 && i < days.length ? i : null);
-          }}>
+          onPointerLeave={unlessTouch(() => setHover(null))} onPointerCancel={() => setHover(null)} onPointerDown={point} onPointerMove={point}>
           {scale.map((n) => (
             <g key={n}><line class={n === 0 ? 'axis' : 'grid'} x1={left} x2={right} y1={y(n) + 0.5} y2={y(n) + 0.5} />
               <text class="tick" x={left - 8} y={y(n) + 4} text-anchor="end">{axisLabel(n, max)}</text></g>
@@ -96,9 +108,9 @@ export function DailyBars({ days, height = 190 }: { days: DayPoint[]; height?: n
           ))}
         </svg>
       )}
-      <TipBox width={width} tip={point && {
-        x: left + (hover! + 0.5) * slot, y: y(point.words) - 8,
-        body: <><b>{plural(point.words, 'word')}</b><br />{dayAndDate(point.date)}{point.target ? <><br />Goal {num(point.target)}</> : null}</>,
+      <TipBox width={width} tip={shown && {
+        x: left + (hover! + 0.5) * slot, y: y(shown.words) - 8,
+        body: <><b>{plural(shown.words, 'word')}</b><br />{dayAndDate(shown.date)}{shown.target ? <><br />Goal {num(shown.target)}</> : null}</>,
       }} />
       <DayTable days={days} />
     </div>
@@ -109,6 +121,7 @@ export function DailyBars({ days, height = 190 }: { days: DayPoint[]; height?: n
 export function PaceChart({ days, target, start, due }: { days: DayPoint[]; target: number; start: string; due: string | null }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
+  useTapAway(ref, hover !== null, () => setHover(null));
   const height = 260;
   const left = 48;
   const right = 14;
@@ -126,6 +139,10 @@ export function PaceChart({ days, target, start, due }: { days: DayPoint[]; targ
   const y = (n: number) => bottom - (n / max) * (bottom - top);
   const line = `M${x(0)} ${y(0)}${totals.map((t, i) => `L${x(i + 1)} ${y(t)}`).join('')}`;
   const lastX = x(totals.length);
+  const point = (e: { clientX: number; currentTarget: SVGSVGElement }) => {
+    const at = (e.clientX - e.currentTarget.getBoundingClientRect().left - left) / (width - left - right);
+    setHover(Math.min(totals.length - 1, Math.max(0, Math.round(at * length) - 1)));
+  };
   const pace = (i: number) => Math.round((target * (i + 1)) / length);
 
   return (
@@ -133,11 +150,7 @@ export function PaceChart({ days, target, start, due }: { days: DayPoint[]; targ
       <ul class="legend"><li><i class="key-line" />Your words</li>{due && <li><i class="key-dash" />Steady pace</li>}</ul>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={`${num(running)} of ${num(target)} words`}
-          onPointerLeave={() => setHover(null)}
-          onPointerMove={(e) => {
-            const at = (e.clientX - e.currentTarget.getBoundingClientRect().left - left) / (width - left - right);
-            setHover(Math.min(totals.length - 1, Math.max(0, Math.round(at * length) - 1)));
-          }}>
+          onPointerLeave={unlessTouch(() => setHover(null))} onPointerCancel={() => setHover(null)} onPointerDown={point} onPointerMove={point}>
           {scale.map((n) => (
             <g key={n}><line class={n === 0 ? 'axis' : 'grid'} x1={left} x2={width - right} y1={y(n) + 0.5} y2={y(n) + 0.5} />
               <text class="tick" x={left - 8} y={y(n) + 4} text-anchor="end">{axisLabel(n, max)}</text></g>
@@ -165,22 +178,26 @@ export function PaceChart({ days, target, start, due }: { days: DayPoint[]; targ
 /** A year of writing, one square a day, darker for more words. */
 export function YearMap({ days }: { days: DayPoint[] }) {
   const [tip, setTip] = useState<(Tip & { date: string }) | null>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const [box, width] = useWidth();
+  useTapAway(box, tip !== null, () => setTip(null));
   const scroller = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { scroller.current!.scrollLeft = scroller.current!.scrollWidth; }, []);
-  const size = 12;
-  const step = 14;
   const offset = (new Date(`${days[0]!.date}T00:00:00Z`).getUTCDay() + 6) % 7;
   // Shades are set by the writer's own busier days, so a slower year still shows its shape.
   const sorted = days.filter((d) => d.words > 0).map((d) => d.words).sort((a, b) => a - b);
   const cut = [0.25, 0.5, 0.8].map((q) => sorted[Math.floor(q * (sorted.length - 1))] ?? 0);
   const shade = (words: number) => (words === 0 ? 0 : 1 + cut.filter((c) => words > c).length);
   const columns = Math.ceil((days.length + offset) / 7);
+  // Squares grow to fill a wide page. On a narrow one the year scrolls, starting from today.
+  const step = Math.min(21, Math.max(14, Math.floor(width / columns)));
+  const size = step - 2;
+  const scrolls = columns * step > width;
+  useLayoutEffect(() => { scroller.current!.scrollLeft = scroller.current!.scrollWidth; }, [step, scrolls]);
   const months = days.flatMap((d, i) => (d.date.endsWith('-01') ? [{ x: Math.floor((i + offset) / 7) * step, name: monthName(d.date) }] : []));
 
   return (
     <div class="chart" ref={box}>
-      <div class="year" ref={scroller} onPointerLeave={() => setTip(null)}>
+      <div class="year" ref={scroller} onPointerLeave={unlessTouch(() => setTip(null))} onPointerCancel={() => setTip(null)}
+        {...(scrolls ? { tabIndex: 0, role: 'group', 'aria-label': 'Your year, scrolls sideways' } : {})}>
         <svg width={columns * step} height={7 * step + 20} role="img" aria-label="Words written on each day of the past year">
           {months.map((m) => <text key={m.x} class="tick" x={m.x} y={11}>{m.name}</text>)}
           {days.map((d, i) => {
@@ -191,23 +208,28 @@ export function YearMap({ days }: { days: DayPoint[] }) {
                 onPointerEnter={(e) => {
                   const at = e.currentTarget.getBoundingClientRect();
                   const base = box.current!.getBoundingClientRect();
-                  setTip({ date: d.date, x: at.left - base.left + 6, y: at.top - base.top - 6, body: <><b>{plural(d.words, 'word')}</b><br />{dayAndDate(d.date)}</> });
+                  setTip({ date: d.date, x: at.left - base.left + size / 2, y: at.top - base.top - 6, body: <><b>{plural(d.words, 'word')}</b><br />{dayAndDate(d.date)}</> });
                 }} />
             );
           })}
         </svg>
       </div>
-      <TipBox tip={tip} width={box.current?.clientWidth ?? 0} />
+      <TipBox tip={tip} width={width} />
       <p class="year-key" aria-hidden="true">Less {[0, 1, 2, 3, 4].map((n) => <svg key={n} width="12" height="12"><rect class={`shade-${n}`} width="12" height="12" rx="3" /></svg>)} More</p>
+      <DayTable days={days.filter((d) => d.words > 0)} />
     </div>
   );
 }
 
+/** A person's name beside a bar. Long ones are cut short, with the whole name on hover. */
+export const Name = ({ children }: { children: string }) => <span class="name" title={children}>{children}</span>;
+
 /** Labelled horizontal bars, with the value at the end of each. */
-export function Bars({ rows }: { rows: { key: string | number; label: ComponentChildren; value: number; text: string; dim?: boolean }[] }) {
+export function Bars({ rows, unit }: { unit?: string | undefined; rows: { key: string | number; label: ComponentChildren; value: number; text: string; dim?: boolean }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul class="bars">
+      {unit && <li class="bars-unit">{unit}</li>}
       {rows.map((r) => (
         <li key={r.key} class={r.dim ? 'dim' : ''}>
           <span class="bars-label">{r.label}</span>

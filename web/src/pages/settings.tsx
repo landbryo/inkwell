@@ -3,10 +3,11 @@ import { INKS } from '../../../shared/inks.ts';
 import type { ApiToken, LevelInfo, Member, SignInMethods, User } from '../../../shared/schemas.ts';
 import { del, get, patch, post, useApi } from '../api.ts';
 import { InstallSection } from '../components/install.tsx';
-import { Avatar, Choice, Field, Form, Page } from '../components/ui.tsx';
+import { Avatar, Choice, Field, Form, Group, Page } from '../components/ui.tsx';
 import { shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
 import { goToProvider } from '../provider.ts';
+import { savedTheme, saveTheme } from '../theme.ts';
 
 const ACCESS = { read: 'Read only', write: 'Read and change', counts: 'Only sends word counts' };
 
@@ -35,7 +36,7 @@ function ProviderSignIn({ provider, methods, onChange }: { provider: string; met
   const [currentPassword, setCurrentPassword] = useState('');
   return (
     <section>
-      <h2>{provider}</h2>
+      <h3>{provider}</h3>
       {!methods.providerConnected ? <>
         <p>Connect {provider} to sign in without your Inkwell password. Your account and writing stay the same.</p>
         <Form submit={`Connect ${provider}`} onSubmit={goToProvider}>{null}</Form>
@@ -63,7 +64,7 @@ function Tokens() {
   const [made, setMade] = useState('');
   return (
     <section>
-      <h2>Apps and assistants</h2>
+      <h3>Apps and assistants</h3>
       <p>Connect a script or an AI assistant to your writing log. Everything in Inkwell works through its <a href="/api/docs">API</a>,
         and through MCP at <code>{location.origin}/mcp</code>.</p>
       <Form submit="Make a token" onSubmit={async () => {
@@ -111,7 +112,7 @@ function Members() {
   const [temporary, setTemporary] = useState<{ name: string; password: string }>();
   return (
     <section>
-      <h2>Members</h2>
+      <h3>Members</h3>
       {error && <p class="error" role="alert">{error}</p>}
       {temporary && <div class="note" role="status"><p>Give {temporary.name} this temporary password. It won’t be shown again.</p><code class="secret">{temporary.password}</code></div>}
       <ul class="list">{data?.map((m) => (
@@ -138,6 +139,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
   const { data: progress } = useApi<LevelInfo>('/level');
   const [name, setName] = useState(user.displayName);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
+  const [theme, setTheme] = useState(savedTheme);
   const [disconnectApps, setDisconnectApps] = useState(true);
   const [message, setMessage] = useState('');
   const level = progress?.level ?? 1;
@@ -145,8 +147,8 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
 
   return (
     <Page title="Settings" action={<button onClick={async () => { await post('/session/sign-out'); onSignOut(); }}>Sign out</button>}>
-      <section>
-        <h2>Your ink</h2>
+      <Group title="Profile"><section>
+        <h3>Your ink</h3>
         <ul class="inks">{INKS.map((ink) => {
           const locked = level < ink.level;
           return (
@@ -156,17 +158,23 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
         })}</ul>
       </section>
       <section>
-        <h2>Profile</h2>
+        <h3>Your name</h3>
         <Form submit="Save name" class="inline" onSubmit={() => update({ displayName: name })}>
           <Field label="Name friends see"><input required maxLength={40} value={name} onInput={(e) => setName(e.currentTarget.value)} /></Field>
         </Form>
         <label class="check"><input type="checkbox" checked={user.onLeaderboards} onChange={(e) => update({ onLeaderboards: e.currentTarget.checked })} />
           Show me on the leaderboard and in friends’ feeds</label>
       </section>
-      <InstallSection />
-      {signIn.provider && methods && <ProviderSignIn provider={signIn.provider} methods={methods} onChange={reloadMethods} />}
-      {methods?.hasPassword && <section>
-        <h2>Password</h2>
+      <section>
+        <h3>Light or dark</h3>
+        <Choice label="Light or dark, on this device" value={theme} onChange={(t) => { saveTheme(t); setTheme(t); }}
+          options={[{ value: 'device', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+      </section>
+      <InstallSection /></Group>
+      {methods && (signIn.provider || methods.hasPassword) && <Group title="Sign-in">
+      {signIn.provider && <ProviderSignIn provider={signIn.provider} methods={methods} onChange={reloadMethods} />}
+      {methods.hasPassword && <section>
+        <h3>Password</h3>
         <Form submit="Change password" onSubmit={async () => {
           setMessage('');
           await post('/account/password', { ...passwords, disconnectApps });
@@ -181,16 +189,16 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
             Also disconnect apps, assistants and the Google Docs extension</label>
           {message && <p role="status">{message}</p>}
         </Form>
-      </section>}
-      <Tokens />
-      <section>
-        <h2>Your data</h2>
+      </section>}</Group>}
+      <Group title="Connections"><Tokens /></Group>
+      <Group title="Your data"><section>
+        <h3>Download your writing log</h3>
         <div class="actions">
           <button onClick={async () => download('inkwell.json', 'application/json', JSON.stringify(await get('/export'), null, 2))}>Download everything</button>
           <button onClick={async () => download('inkwell-sessions.csv', 'text/csv', toCsv((await get<{ entries: Record<string, unknown>[] }>('/export')).entries))}>Download sessions as a spreadsheet</button>
         </div>
-      </section>
-      {user.isAdmin && <Members />}
+      </section></Group>
+      {user.isAdmin && <Group title="Admin"><Members /></Group>}
     </Page>
   );
 }

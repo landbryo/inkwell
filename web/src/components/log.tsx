@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Project, ProjectDetail, Rewards } from '../../../shared/schemas.ts';
-import { get, post } from '../api.ts';
+import type { Entry, Project, ProjectDetail, Rewards } from '../../../shared/schemas.ts';
+import { get, patch, post } from '../api.ts';
 import { useGame } from '../game.ts';
-import { Choice, Field, Form } from './ui.tsx';
+import { Choice, Dialog, Field, Form } from './ui.tsx';
 
 const SPRINT_KEY = 'inkwell-sprint-end';
 
@@ -31,10 +31,10 @@ function Sprint({ onDone }: { onDone: (minutes: number) => void }) {
   if (!sprint) {
     return (
       <div class="sprint">
-        <span>Writing sprint</span>
-        {[10, 15, 25].map((m) => (
+        <span>Sprint</span>
+        <div class="sprint-times">{[10, 15, 25].map((m) => (
           <button key={m} type="button" class="small" onClick={() => save({ minutes: m, end: Date.now() + m * 60_000 })}>{m} min</button>
-        ))}
+        ))}</div>
       </div>
     );
   }
@@ -93,7 +93,7 @@ export function LogForm({ projects, lastProjectId, today, onLogged }: { projects
         <Sprint onDone={(m) => { setMinutes(String(m)); setSprinted(true); }} />
       </div>
       {sprinted && <p class="note" role="status">Sprint done! How many words did you get down?</p>}
-      <div class="row">
+      <div class="row pair">
         <Field label={count === 'total' ? 'New word total' : kind === 'write' ? 'Words' : 'Words added or cut'}>
           <input class="amount" type="number" inputMode="numeric" value={amount} onInput={(e) => setAmount(e.currentTarget.value)}
             placeholder={count === 'total' ? String(detail?.project.totalWords ?? 0) : kind === 'write' ? '250' : '-40'}
@@ -126,5 +126,59 @@ export function LogForm({ projects, lastProjectId, today, onLogged }: { projects
         </div>
       </details>
     </Form>
+  );
+}
+
+/** Corrects a session that's already logged. */
+export function EditEntry({ entry, today, onClose, onSaved }: { entry: Entry; today: string; onClose: () => void; onSaved: () => void }) {
+  const { celebrate } = useGame();
+  const [projects, setProjects] = useState<Project[]>();
+  const [detail, setDetail] = useState<ProjectDetail>();
+  const [f, setF] = useState({
+    projectId: String(entry.projectId), sceneId: String(entry.sceneId ?? ''), words: String(entry.words), minutes: String(entry.minutes),
+    date: entry.date, note: entry.note,
+  });
+  const [kind, setKind] = useState(entry.kind);
+  const set = (key: keyof typeof f) => (e: { currentTarget: { value: string } }) => setF({ ...f, [key]: e.currentTarget.value });
+  useEffect(() => { void get<Project[]>('/projects').then(setProjects, () => undefined); }, []);
+  useEffect(() => {
+    setDetail(undefined);
+    void get<ProjectDetail>(`/projects/${f.projectId}`).then(setDetail, () => undefined);
+  }, [f.projectId]);
+
+  const save = async () => {
+    const { rewards } = await patch<{ rewards: Rewards }>(`/entries/${entry.id}`, {
+      projectId: Number(f.projectId), sceneId: f.sceneId ? Number(f.sceneId) : null, kind,
+      words: Number(f.words || 0), minutes: Number(f.minutes || 0), date: f.date, note: f.note,
+    });
+    onSaved();
+    onClose();
+    celebrate(rewards);
+  };
+  return (
+    <Dialog title="Edit session" onClose={onClose}>
+      <Form submit="Save changes" onSubmit={save}>
+        <Choice label="What did you do?" value={kind} onChange={setKind} options={[{ value: 'write', label: 'I wrote' }, { value: 'edit', label: 'I edited' }]} />
+        <div class="row pair">
+          <Field label={kind === 'write' ? 'Words' : 'Words added or cut'}>
+            <input type="number" min={kind === 'write' ? 0 : undefined} value={f.words} onInput={set('words')} /></Field>
+          <Field label="Minutes"><input type="number" inputMode="numeric" min={0} max={1440} value={f.minutes} onInput={set('minutes')} /></Field>
+        </div>
+        <Field label="Project">
+          <select value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.currentTarget.value, sceneId: '' })}>
+            {(projects ?? [{ id: entry.projectId, title: entry.projectTitle }]).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+        </Field>
+        <Field label="Scene (optional)">
+          <select value={f.sceneId} onChange={set('sceneId')}>
+            <option value="">No scene</option>
+            {(detail?.scenes ?? (f.sceneId ? [{ id: entry.sceneId!, title: entry.sceneTitle! }] : []))
+              .map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+        </Field>
+        <Field label="Day"><input type="date" required max={today} value={f.date} onInput={set('date')} /></Field>
+        <Field label="Note (optional)"><input maxLength={500} value={f.note} onInput={set('note')} /></Field>
+      </Form>
+    </Dialog>
   );
 }

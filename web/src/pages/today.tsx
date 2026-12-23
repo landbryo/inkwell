@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
-import type { Dashboard, Project } from '../../../shared/schemas.ts';
+import type { Dashboard, Entry, Project } from '../../../shared/schemas.ts';
 import { del, post, useApi } from '../api.ts';
-import { Bars, DailyBars } from '../components/charts.tsx';
+import { Bars, DailyBars, Name } from '../components/charts.tsx';
 import { GoalCard, NewGoal } from '../components/goals.tsx';
 import { InstallHint } from '../components/install.tsx';
-import { LogForm } from '../components/log.tsx';
-import { Avatar, Bottle, Empty, Field, Form, LevelBar, Loading, Page } from '../components/ui.tsx';
+import { EditEntry, LogForm } from '../components/log.tsx';
+import { Avatar, Bottle, Empty, Field, Form, LevelBar, Loading, Menu, Page } from '../components/ui.tsx';
 import { longDate, minutesText, num, plural, score, shortDate, weekdayLetter } from '../format.ts';
 import { useGame } from '../game.ts';
 
@@ -34,6 +34,7 @@ export function Today() {
   const { user } = useGame();
   const { data: d, error, reload } = useApi<Dashboard>('/dashboard');
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Entry | null>(null);
   if (!d) return <Loading error={error} retry={reload} />;
 
   const target = d.dailyTarget;
@@ -76,8 +77,6 @@ export function Today() {
         </div>
       </section>
 
-      {d.projects.length > 0 && <InstallHint />}
-
       <div class="columns">
         <section>
           <header class="section-head"><h2>Goals</h2><button class="small" onClick={() => setAdding(true)}>New goal</button></header>
@@ -85,12 +84,14 @@ export function Today() {
             ? <ul class="goals">{d.goals.map((g) => <GoalCard key={g.id} goal={g} today={d.today} onChange={reload} />)}</ul>
             : <Empty title="No goals yet">Pick a scene to finish or a number of words to hit.</Empty>}
         </section>
+        {/* Only phones show this, and there the columns are stacked. */}
+        {d.projects.length > 0 && <InstallHint />}
         <section>
           <header class="section-head"><h2>This week</h2><a href="/friends">All friends</a></header>
           {d.leaderboard.length > 1
             ? <Bars rows={d.leaderboard.slice(0, 6).map((r) => ({
               key: r.userId, value: r.score, text: num(r.score), dim: r.userId !== user.id,
-              label: <><Avatar ink={r.ink} level={r.level} />{r.userId === user.id ? 'You' : r.displayName}</>,
+              label: <><Avatar ink={r.ink} level={r.level} /><Name>{r.userId === user.id ? 'You' : r.displayName}</Name></>,
             }))} />
             : <Empty title="It’s just you so far"><a href="/friends">Invite a friend</a> and see who writes more this week.</Empty>}
           {running.map((c) => {
@@ -116,13 +117,17 @@ export function Today() {
               <span class="entry-words">{e.words !== 0 ? `${e.kind === 'edit' && e.words > 0 ? '+' : ''}${plural(e.words, 'word')}` : minutesText(e.minutes)}</span>
               <span>{e.kind === 'edit' ? 'Edited ' : ''}{e.sceneTitle ? `${e.sceneTitle}, ` : ''}{e.projectTitle}{e.note && <small>{e.note}</small>}</span>
               <span class="muted">{e.date === d.today ? 'Today' : shortDate(e.date)}</span>
-              <button class="quiet" aria-label="Remove this session" onClick={async () => {
-                if (confirm('Remove this session? Its words and XP go too.')) { await del(`/entries/${e.id}`); reload(); }
-              }}>Remove</button>
+              <Menu label={`Edit or remove this session in ${e.projectTitle}`} items={[
+                { name: 'Edit', onSelect: () => setEditing(e) },
+                { name: 'Remove', onSelect: async () => {
+                  if (confirm('Remove this session? Its words and XP go too.')) { await del(`/entries/${e.id}`); reload(); }
+                } },
+              ]} />
             </li>
           ))}</ul>
         </section>
       )}
+      {editing && <EditEntry entry={editing} today={d.today} onClose={() => setEditing(null)} onSaved={reload} />}
       {adding && <NewGoal today={d.today} onClose={() => setAdding(false)} onCreated={reload} />}
     </Page>
   );

@@ -4,6 +4,7 @@ import type { InkId } from '../../../shared/inks.ts';
 import type { LevelInfo, Rewards } from '../../../shared/schemas.ts';
 import { INKS } from '../../../shared/inks.ts';
 import { num } from '../format.ts';
+import { takeArrival } from '../router.ts';
 
 const BOTTLE = 'M42 14h36v18c0 6 26 12 26 34v28c0 8-6 14-14 14H30c-8 0-14-6-14-14V66c0-22 26-28 26-34z';
 
@@ -62,11 +63,15 @@ export function Meter({ value, max, label, kind = '' }: { value: number; max: nu
   );
 }
 
+/** Moves the keyboard and screen readers to the top of the page's own content. */
+export const focusHeading = () => document.querySelector<HTMLElement>('#main h1')?.focus({ preventScroll: true });
+
 export function Page({ title, action, children }: { title: string; action?: ComponentChildren; children: ComponentChildren }) {
   useEffect(() => { document.title = `${title} · Inkwell`; }, [title]);
+  useEffect(() => { if (takeArrival()) focusHeading(); }, []);
   return (
-    <main>
-      <header class="page-head"><h1>{title}</h1>{action}</header>
+    <main id="main">
+      <header class="page-head"><h1 tabIndex={-1}>{title}</h1>{action}</header>
       {children}
     </main>
   );
@@ -79,6 +84,45 @@ export function Loading({ error, retry }: { error?: string | undefined; retry?: 
 
 export function Empty({ title, children }: { title: string; children: ComponentChildren }) {
   return <div class="empty"><h3>{title}</h3><p>{children}</p></div>;
+}
+
+/** Several related sections of a page under one heading. */
+export function Group({ title, children }: { title: string; children: ComponentChildren }) {
+  return <section class="group"><h2>{title}</h2><div class="group-body">{children}</div></section>;
+}
+
+/** A small menu for things that aren't needed often enough to show on every row. */
+export function Menu({ label, items }: { label: string; items: { name: string; onSelect: () => void }[] }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => { ref.current!.open = false; };
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!ref.current!.contains(e.target as Node)) close(); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); ref.current!.querySelector('summary')!.focus(); } };
+    addEventListener('pointerdown', away);
+    addEventListener('focusin', away);
+    addEventListener('keydown', escape);
+    return () => { removeEventListener('pointerdown', away); removeEventListener('focusin', away); removeEventListener('keydown', escape); };
+  }, [open]);
+  return (
+    <details class="menu" ref={ref} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary aria-label={label} title={label}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></summary>
+      <div class="menu-items">{items.map((i) => <button key={i.name} type="button" onClick={() => { close(); i.onSelect(); }}>{i.name}</button>)}</div>
+    </details>
+  );
+}
+
+/** What someone is typing. It follows the saved text when that changes, unless they've already changed it here. */
+export function useDraft(saved: string) {
+  const [draft, setDraft] = useState(saved);
+  const last = useRef(saved);
+  useEffect(() => {
+    const before = last.current;
+    last.current = saved;
+    setDraft((d) => (d === before ? saved : d));
+  }, [saved]);
+  return [draft, setDraft] as const;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) {
