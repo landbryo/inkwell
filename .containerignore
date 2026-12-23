@@ -8,3 +8,4 @@ demo-data/
 .env
 .git/
 dist-extension/
+inkwell-extension.zip
