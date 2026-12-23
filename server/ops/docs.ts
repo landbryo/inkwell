@@ -41,6 +41,7 @@ function addToDay(ctx: Ctx, doc: Doc, kind: 'write' | 'edit', words: number) {
 export const docOps = [
   operation({
     name: 'list_docs', method: 'get', path: '/docs', tag: 'Google Docs',
+    counts: true,
     title: 'List linked Google Docs', description: 'List the Google Docs whose words the browser extension counts.',
     output: z.array(Doc),
     run: (ctx) => listDocs(ctx),
@@ -68,6 +69,7 @@ export const docOps = [
   }),
   operation({
     name: 'record_doc_words', method: 'post', path: '/docs/:id/words', tag: 'Google Docs',
+    counts: true,
     title: 'Record a linked doc’s word count',
     description: 'Send a linked doc’s word count now; the extension does this every few minutes. The first count is a starting point and earns nothing. After that, added words are logged as writing today and removed words as editing.',
     input: z.object({ id, words: z.number().int().min(0).max(10_000_000) }),

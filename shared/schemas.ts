@@ -19,7 +19,8 @@ export const Metric = z.enum(['words', 'xp', 'days']);
 export const ChallengeMode = z.enum(['race', 'team']);
 export const CheerKind = z.enum(['clap', 'fire', 'heart']);
 export const Period = z.enum(['week', 'month', 'all']);
-export const Access = z.enum(['read', 'write']);
+export const Access = z.enum(['read', 'write', 'counts'])
+  .describe('"counts" only lists linked Google Docs and sends their word counts');
 
 export const User = z.object({
   id,
@@ -252,6 +253,7 @@ export const Session = z.object({
 
 export const Ok = z.object({ ok: z.literal(true) }).meta({ id: 'Ok' });
 
+export type Access = z.infer<typeof Access>;
 export type User = z.infer<typeof User>;
 export type LevelInfo = z.infer<typeof LevelInfo>;
 export type ProjectStatus = z.infer<typeof ProjectStatus>;

@@ -1,7 +1,7 @@
 // Sets a temporary password from the server, for when the admin is locked out.
 // Usage: pnpm reset-password <username>
 import { join } from 'node:path';
-import { endOtherSessions, hashPassword, randomCode } from '../server/auth.ts';
+import { endApiTokens, endOtherSessions, hashPassword, randomCode } from '../server/auth.ts';
 import { Db } from '../server/db.ts';
 
 const username = process.argv[2];
@@ -18,5 +18,7 @@ if (!user) {
 const password = randomCode(12);
 db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), user.id);
 endOtherSessions(db, user.id);
+endApiTokens(db, user.id);
 db.close();
 console.log(`Temporary password for ${username}: ${password}`);
+console.log('They’ve been signed out everywhere, and their API tokens no longer work.');

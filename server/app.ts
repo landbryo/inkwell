@@ -4,7 +4,8 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
-import { apiTokenUser, SESSION_DAYS, sessionUserId } from './auth.ts';
+import { apiTokenUser, networkOf, SESSION_DAYS, sessionUserId } from './auth.ts';
+import type { Access } from '../shared/schemas.ts';
 import type { Db } from './db.ts';
 import { mcpHandler } from './mcp.ts';
 import type { SignInOptions } from './oidc.ts';
@@ -30,7 +31,8 @@ export interface AppOptions {
 interface Caller {
   user: UserRow | undefined;
   via: 'token' | 'session' | null;
-  access: 'read' | 'write';
+  access: Access;
+  tokenId?: number;
 }
 
 export function createApp(db: Db, options: AppOptions = {}) {
@@ -41,10 +43,10 @@ export function createApp(db: Db, options: AppOptions = {}) {
   const clientIp = (c: Context): string => {
     if (options.trustProxy) {
       const forwarded = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim();
-      if (forwarded) return forwarded;
+      if (forwarded) return networkOf(forwarded);
     }
     try {
-      return getConnInfo(c).remote.address ?? 'unknown';
+      return networkOf(getConnInfo(c).remote.address ?? 'unknown');
     } catch {
       return 'unknown';
     }
@@ -55,7 +57,7 @@ export function createApp(db: Db, options: AppOptions = {}) {
     if (header) {
       const found = apiTokenUser(db, header.replace(/^Bearer\s+/i, ''));
       if (!found) throw new ApiError(401, 'That API token isn’t valid.');
-      return { user: findUser(db, found.userId), via: 'token', access: found.access };
+      return { user: findUser(db, found.userId), via: 'token', access: found.access, tokenId: found.id };
     }
     const cookie = getCookie(c, COOKIE);
     const userId = cookie ? sessionUserId(db, cookie) : undefined;
@@ -64,11 +66,12 @@ export function createApp(db: Db, options: AppOptions = {}) {
       : { user: findUser(db, userId), via: 'session', access: 'write' };
   };
 
-  const httpContext = (c: Context): HttpContext => {
+  const httpContext = (c: Context, caller: Caller): HttpContext => {
     const secure = new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https';
     return {
       sessionToken: getCookie(c, COOKIE),
       clientIp: clientIp(c),
+      apiTokenId: caller.tokenId,
       setSession: (token) => setCookie(c, COOKIE, token ?? '', {
         httpOnly: true, sameSite: 'Lax', path: '/', secure, maxAge: token ? SESSION_DAYS * 86_400 : 0,
       }),
@@ -110,12 +113,17 @@ export function createApp(db: Db, options: AppOptions = {}) {
 
       if (op.audience !== 'public') {
         if (!caller.user) throw new ApiError(401, 'Sign in first.');
-        if (op.audience !== 'member' && caller.via === 'token') {
+        if (op.audience === 'token') {
+          if (caller.via !== 'token') throw new ApiError(403, 'Only an API token can do this.');
+        } else if (op.audience !== 'member' && caller.via === 'token') {
           throw new ApiError(403, 'API tokens can’t do this. Sign in to the web app instead.');
         }
         if (op.audience === 'admin' && !caller.user.is_admin) throw new ApiError(403, 'Only an admin can do this.');
       }
-      if (changes && caller.access === 'read') throw new ApiError(403, 'This API token is read-only.');
+      if (caller.access === 'counts' && !op.counts && op.audience !== 'token') {
+        throw new ApiError(403, 'This API token can only count words in linked docs.');
+      }
+      if (changes && caller.access === 'read' && op.audience !== 'token') throw new ApiError(403, 'This API token is read-only.');
       // Other sites can't send this header, so they can't act through a member's cookie.
       if (changes && caller.via !== 'token' && c.req.header('x-inkwell') !== '1') {
         throw new ApiError(403, 'Send the header "X-Inkwell: 1" when signing in or using a browser session.');
@@ -143,7 +151,7 @@ export function createApp(db: Db, options: AppOptions = {}) {
         input[key] = /^(id|limit|\w+Id)$/.test(key) ? Number(value) : value;
       }
 
-      const http = httpContext(c);
+      const http = httpContext(c, caller);
       const ctx = caller.user ? makeCtx(db, caller.user, http) : { db, http, today: '', user: undefined as never };
       return c.json(await invoke(op, ctx, input) as object);
     });
@@ -160,10 +168,11 @@ export function createApp(db: Db, options: AppOptions = {}) {
       c.header('WWW-Authenticate', 'Bearer');
       return c.json({ error: 'Send an Inkwell API token as "Authorization: Bearer inkw_…".' }, 401);
     }
+    if (caller.access === 'counts') throw new ApiError(403, 'This API token can only count words in linked docs.');
     return mcp.fetch(c.req.raw, {
       authInfo: {
         token: '', clientId: String(caller.user.id), scopes: caller.access === 'write' ? ['read', 'write'] : ['read'],
-        extra: { ctx: makeCtx(db, caller.user, httpContext(c)) },
+        extra: { ctx: makeCtx(db, caller.user, httpContext(c, caller)) },
       },
     });
   });
