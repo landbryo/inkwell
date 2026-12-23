@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
@@ -38,6 +41,9 @@ interface Caller {
 export function createApp(db: Db, options: AppOptions = {}) {
   const version = options.version ?? '0.0.0';
   const signIn = options.signIn ?? { password: true, provider: null };
+  // The page names its scripts and styles by their contents, so it changes whenever the web app does.
+  const build = options.webRoot
+    ? createHash('sha256').update(readFileSync(join(options.webRoot, 'index.html'))).digest('hex').slice(0, 12) : version;
   const app = new Hono();
 
   const clientIp = (c: Context): string => {
@@ -100,6 +106,11 @@ export function createApp(db: Db, options: AppOptions = {}) {
     // Many home servers are plain http on the local network; the proxy sets this for https.
     strictTransportSecurity: false,
   }));
+  // Lets the web app notice an update, and tell Inkwell's replies from those of a login proxy in front of it.
+  app.use(async (c, next) => {
+    c.header('X-Inkwell-Build', build);
+    await next();
+  });
   app.use(bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'That request is too large.' }, 413) }));
 
   const doc = openApi(operations, version);
@@ -188,8 +199,13 @@ export function createApp(db: Db, options: AppOptions = {}) {
       await next();
       if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');
     });
-    app.use(serveStatic({ root, precompressed: true }));
-    app.get('/assets/*', (c) => c.notFound());
+    app.get('/assets/*', serveStatic({ root, precompressed: true }), (c) => c.notFound());
+    // Everything else keeps its name between versions, so browsers and proxies have to ask each time.
+    app.use(async (c, next) => {
+      await next();
+      c.header('Cache-Control', 'no-cache');
+    });
+    app.use(serveStatic({ root }));
     app.get('*', serveStatic({ root, path: 'index.html' }));
   }
   return app;

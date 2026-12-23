@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { INKS } from '../../../shared/inks.ts';
 import type { ApiToken, LevelInfo, Member, SignInMethods, User } from '../../../shared/schemas.ts';
 import { del, get, patch, post, useApi } from '../api.ts';
+import { InstallSection } from '../components/install.tsx';
 import { Avatar, Choice, Field, Form, Page } from '../components/ui.tsx';
 import { shortDate } from '../format.ts';
 import { useGame } from '../game.ts';
@@ -162,6 +163,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
         <label class="check"><input type="checkbox" checked={user.onLeaderboards} onChange={(e) => update({ onLeaderboards: e.currentTarget.checked })} />
           Show me on the leaderboard and in friends’ feeds</label>
       </section>
+      <InstallSection />
       {signIn.provider && methods && <ProviderSignIn provider={signIn.provider} methods={methods} onChange={reloadMethods} />}
       {methods?.hasPassword && <section>
         <h2>Password</h2>

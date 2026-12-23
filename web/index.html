@@ -9,7 +9,9 @@
     <title>Inkwell</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- With cookies, so a login proxy in front of Inkwell lets it through. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <meta name="apple-mobile-web-app-title" content="Inkwell" />
   </head>
   <body>
     <div id="app"></div>

@@ -9,6 +9,7 @@ A self-hosted writing tracker that makes a game of it. Log your words, finish yo
 - **Charts**: words per day against your daily goal, progress against a steady pace, a year at a glance, and breakdowns by weekday and project.
 - **A game**: XP, levels, streaks with a built-in rest day, 24 seals to earn, and ink colours to unlock.
 - **Friends**: a leaderboard, races, team challenges and cheers. Friends see your word counts and wins, never your titles or notes.
+- **Installs like an app** on phones and computers, straight from the browser.
 - **Yours**: one small server and one SQLite file. No accounts elsewhere, no tracking, and nothing loaded from other sites.
 - **API and MCP first**: the web app is one client of a documented public API, and AI assistants get the same actions through MCP.
 
@@ -100,6 +101,24 @@ With Podman, keep the secret out of the unit file: run `podman secret create ink
 - **API tokens and MCP** work the same with or without a provider.
 
 If the provider is lost for good, set `PASSWORD_SIGN_IN=true` and reset the admin's password as described below.
+
+### Install it as an app
+
+On an `https` address, Inkwell installs on Android, iPhone, iPad and computers. Everyone finds the button, or the steps for their browser, under **Settings**, and phones get a reminder on the Today page.
+
+- The app always loads from your server, so updating the server updates everyone. An app that's already open offers the new version, or picks it up when its user changes pages.
+- It keeps no copy of anyone's writing on the device. Without a connection it says so, and words can't be logged until it's back.
+
+If a login proxy such as oauth2-proxy guards Inkwell, let these files through without signing in. Some browsers fetch them without cookies, and then the install fails or the icon is missing. They hold only the app's name and icon:
+
+```
+/manifest.webmanifest
+/icon-192.png
+/icon-512.png
+/icon.svg
+```
+
+For oauth2-proxy handling the requests itself, that is `--skip-auth-route='GET=^/(manifest\.webmanifest|icon-(192|512)\.png|icon\.svg)$'`. Keep everything else behind the login, including `/sw.js`. When the proxy's login runs out, Inkwell asks people to sign in again.
 
 ### Count words in Google Docs
 

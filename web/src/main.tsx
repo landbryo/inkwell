@@ -18,6 +18,9 @@ import { Today } from './pages/today.tsx';
 import { Welcome } from './pages/welcome.tsx';
 import { CALLBACK_PATH } from './provider.ts';
 import { navigate, usePath } from './router.ts';
+import { useServerStatus } from './server-status.ts';
+
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => undefined);
 
 const NAV: { path: string; name: string; icon: ComponentChildren }[] = [
   { path: '/', name: 'Today', icon: <path d="M12 3c2.5 5.5 6.5 8 6.5 12a6.5 6.5 0 0 1-13 0c0-4 4-6.5 6.5-12z" /> },
@@ -37,6 +40,17 @@ function Route({ path, onSignOut }: { path: string; onSignOut: () => void }) {
   if (section === 'progress') return <Progress />;
   if (section === 'settings') return <Settings onSignOut={onSignOut} />;
   return <Page title="Page not found"><p>There’s nothing here. <a href="/">Go to Today</a></p></Page>;
+}
+
+function StatusBar() {
+  const status = useServerStatus();
+  if (status === 'ok') return null;
+  return (
+    <div class="status-bar" role="status">
+      <p>{status === 'update' ? 'There’s a new version of Inkwell.' : 'You need to sign in again to reach Inkwell. Anything unsaved on this page will be lost.'}</p>
+      <button class="small" onClick={() => location.reload()}>{status === 'update' ? 'Update' : 'Sign in again'}</button>
+    </div>
+  );
 }
 
 function App() {
@@ -98,4 +112,4 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app')!);
+render(<><StatusBar /><App /></>, document.getElementById('app')!);

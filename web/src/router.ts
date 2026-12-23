@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
+import { serverStatus } from './server-status.ts';
 
 export function navigate(path: string) {
+  // Changing pages is a good moment to pick up a new version.
+  if (serverStatus() === 'update') { location.assign(path); return; }
   if (path !== location.pathname + location.search) history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo(0, 0);
