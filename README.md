@@ -37,12 +37,12 @@ podman run -d --name inkwell -p 127.0.0.1:3000:3000 -v inkwell-data:/data localh
 
 Either way, only the machine running Inkwell can open it at first. Create the admin account, then to let in phones and other computers on your network, change `127.0.0.1:3000:3000` to `3000:3000` in your copy of `inkwell.container` (or in the `podman run` command) and restart it. That also opens the port on the machine's IPv6 address, which can be reachable from the internet, so check that your router or firewall blocks it.
 
-Or with [Node.js](https://nodejs.org) 22.18 or newer:
+Or with [Node.js](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io/installation):
 
 ```sh
-npm ci
-npm run build
-npm start
+pnpm install
+pnpm build
+pnpm start
 ```
 
 Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page, and you can make any of them an admin under Settings.
@@ -50,8 +50,8 @@ Open <http://localhost:3000> and create the first account, which becomes the adm
 To look around with made-up data first:
 
 ```sh
-npm run demo
-DATA_DIR=demo-data npm start
+pnpm demo
+DATA_DIR=demo-data pnpm start
 ```
 
 ### What it needs
@@ -73,7 +73,7 @@ To let friends in from outside your home, put Inkwell behind a reverse proxy wit
 
 ```sh
 podman exec inkwell node scripts/backup.ts   # with Podman
-npm run backup                               # with Node.js
+pnpm backup                                  # with Node.js
 ```
 
 This is safe while Inkwell is running and saves a copy in the data folder, under `backups`. Copy it to another machine from there. With Podman, `podman cp inkwell:/data/backups .` gets the copies out.
@@ -86,9 +86,9 @@ podman build --pull=newer -t localhost/inkwell .
 systemctl --user restart inkwell
 ```
 
-With Node.js, run `git pull && npm ci && npm run build`, then restart. The database upgrades itself.
+With Node.js, run `git pull && pnpm install && pnpm build`, then restart. The database upgrades itself.
 
-If the admin is locked out, run `podman exec inkwell node scripts/reset-password.ts <username>`, or `npm run reset-password -- <username>`.
+If the admin is locked out, run `podman exec inkwell node scripts/reset-password.ts <username>`, or `pnpm reset-password <username>`.
 
 ## API
 
@@ -133,10 +133,11 @@ Then ask things like "log 600 words on my novel" or "how far behind am I on my J
 ## Development
 
 ```sh
-npm install
-npm run dev        # web app on :5173, API on :3000
-npm test
-npm run typecheck
+nvm install         # the Node version in .nvmrc, the same as the container's
+pnpm install
+pnpm dev            # web app on :5173, API on :3000
+pnpm test
+pnpm typecheck
 ```
 
 Every feature is an *operation* in `server/ops`: a name, a route, an input schema, an output schema and a function. The REST routes, OpenAPI document, reference page and MCP tools are generated from that list, so **a new feature starts as an operation** and the web app calls it like any other client. The tests check that every operation is documented and offered over MCP, and that replies match their schemas.

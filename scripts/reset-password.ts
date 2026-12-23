@@ -1,12 +1,12 @@
 // Sets a temporary password from the server, for when the admin is locked out.
-// Usage: npm run reset-password -- <username>
+// Usage: pnpm reset-password <username>
 import { join } from 'node:path';
 import { endOtherSessions, hashPassword, randomCode } from '../server/auth.ts';
 import { Db } from '../server/db.ts';
 
 const username = process.argv[2];
 if (!username) {
-  console.error('Usage: npm run reset-password -- <username>');
+  console.error('Usage: pnpm reset-password <username>');
   process.exit(1);
 }
 const db = new Db(join(process.env.DATA_DIR ?? join(import.meta.dirname, '..', 'data'), 'inkwell.db'));
