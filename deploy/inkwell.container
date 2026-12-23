@@ -9,8 +9,10 @@ ContainerName=inkwell
 Image=localhost/inkwell:latest
 # Built on this machine, so never look for it in a registry.
 Pull=never
-# To use another port, change the first number.
-PublishPort=3000:3000
+# Only this machine can connect, which suits a reverse proxy running here too.
+# To let other devices on your network in, use PublishPort=3000:3000 instead.
+# To use another port, change the 3000 before the last colon.
+PublishPort=127.0.0.1:3000:3000
 Volume=inkwell-data:/data
 # Behind a reverse proxy such as Caddy, uncomment this so sign-in limits apply per visitor.
 # Environment=TRUST_PROXY=true

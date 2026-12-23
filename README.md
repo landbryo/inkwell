@@ -32,8 +32,10 @@ loginctl enable-linger   # keeps it running after you log out, and starts it at 
 On a Mac or Windows, `podman machine` has no such service, so start it directly after building:
 
 ```sh
-podman run -d --name inkwell -p 3000:3000 -v inkwell-data:/data localhost/inkwell
+podman run -d --name inkwell -p 127.0.0.1:3000:3000 -v inkwell-data:/data localhost/inkwell
 ```
+
+Either way, only the machine running Inkwell can open it at first. Create the admin account, then to let in phones and other computers on your network, change `127.0.0.1:3000:3000` to `3000:3000` in your copy of `inkwell.container` (or in the `podman run` command) and restart it. That also opens the port on the machine's IPv6 address, which can be reachable from the internet, so check that your router or firewall blocks it.
 
 Or with [Node.js](https://nodejs.org) 22.18 or newer:
 
@@ -43,7 +45,7 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you put the server on the internet. Everyone else joins with an invite link from the Friends page.
+Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page.
 
 To look around with made-up data first:
 
@@ -61,7 +63,7 @@ Any 64-bit machine that runs Node, such as a Raspberry Pi 3 or newer. There is n
 | Variable | Default | |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on |
-| `HOST` | `0.0.0.0` | Address to listen on |
+| `HOST` | All addresses | Address to listen on, such as `127.0.0.1` for this machine only |
 | `DATA_DIR` | `./data` (`/data` in the container) | Folder for the database |
 | `TRUST_PROXY` | `false` | Set to `true` only behind a reverse proxy, so sign-in limits apply per visitor |
 

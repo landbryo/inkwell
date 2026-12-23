@@ -20,7 +20,10 @@ const app = createApp(db, {
   ...(hasWeb ? { webRoot } : {}),
 });
 
-const server = serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? '0.0.0.0' }, () => {
+// With no HOST, Node listens on IPv6 and IPv4 together, or on IPv4 alone where there is no IPv6.
+// "localhost" can mean either one.
+const hostname = process.env.HOST || undefined;
+const server = serve({ fetch: app.fetch, port, ...(hostname ? { hostname } : {}) }, () => {
   console.log(`Inkwell ${version} is running at http://localhost:${port}`);
 });
 
