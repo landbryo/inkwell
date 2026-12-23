@@ -1,5 +1,5 @@
 // Makes a safe copy of the database, even while Inkwell is running.
-// Usage: npm run backup -- [file]
+// Usage: pnpm backup [file]
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

@@ -1,9 +1,11 @@
 FROM docker.io/library/node:26-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+# Installs the exact pnpm version named in package.json.
+COPY package.json pnpm-lock.yaml ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
+RUN pnpm install --frozen-lockfile
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN pnpm build && pnpm prune --prod
 
 FROM docker.io/library/node:26-alpine
 WORKDIR /app

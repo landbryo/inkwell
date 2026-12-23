@@ -1,5 +1,5 @@
 // Fills a separate demo database with made-up writers, so you can look around.
-// Usage: npm run demo, then DATA_DIR=demo-data npm start
+// Usage: pnpm demo, then DATA_DIR=demo-data pnpm start
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from '../server/app.ts';
@@ -90,4 +90,4 @@ await robin('POST', '/entries', { projectId: novel.id, sceneId: scenes[3].id, wo
 await robin('PATCH', '/profile', { ink: 'lagoon' }).catch(() => undefined);
 
 db.close();
-console.log(`Demo ready. Start it with:  DATA_DIR=demo-data npm start\nSign in as robin, sam, priya or alex with the password "${PASSWORD}".`);
+console.log(`Demo ready. Start it with:  DATA_DIR=demo-data pnpm start\nSign in as robin, sam, priya or alex with the password "${PASSWORD}".`);

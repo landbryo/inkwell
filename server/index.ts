@@ -12,7 +12,7 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 const db = new Db(join(dataDir, 'inkwell.db'));
 const hasWeb = existsSync(join(webRoot, 'index.html'));
-if (!hasWeb) console.warn('The web app isn’t built, so only the API and MCP are running. Run "npm run build" to add it.');
+if (!hasWeb) console.warn('The web app isn’t built, so only the API and MCP are running. Run "pnpm build" to add it.');
 
 const app = createApp(db, {
   version,
