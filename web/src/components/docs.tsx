@@ -4,17 +4,18 @@ import { del, post, useApi } from '../api.ts';
 import { plural } from '../format.ts';
 import { Dialog, Field, Form } from './ui.tsx';
 
+// Not listed in the store's search, so this link is the way to find it.
+const STORE = 'https://chromewebstore.google.com/detail/inkwell-for-google-docs/aeaelhpedcclldiojfloeapfhgjlchch';
+
 const checked = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function GetExtension({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Get the extension" onClose={onClose}>
       <p>You need Chrome, Edge or a similar browser on a computer. The extension counts the words there and sends Inkwell only the number, never your writing.</p>
-      <p><a class="button primary" href="/inkwell-extension.zip" download="inkwell-extension.zip">Download the extension</a></p>
+      <p><a class="button primary" href={STORE} target="_blank" rel="noreferrer">Get it from the Chrome Web Store</a></p>
       <ol class="steps">
-        <li>Unzip the download, and keep the folder somewhere it won’t be deleted.</li>
-        <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on <b>Developer mode</b>.</li>
-        <li>Choose <b>Load unpacked</b> and pick the unzipped folder.</li>
+        <li>Add it to your browser. Edge may first ask you to allow extensions from other stores.</li>
         <li>Come back to this tab, click the Inkwell icon in the browser’s toolbar, and choose <b>Connect</b>. The icon may be inside the puzzle-piece menu.</li>
       </ol>
     </Dialog>

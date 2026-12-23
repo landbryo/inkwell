@@ -7,3 +7,4 @@ demo-data/
 *.db-shm
 .env
 dist-extension/
+inkwell-extension.zip

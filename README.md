@@ -124,7 +124,7 @@ For oauth2-proxy handling the requests itself, that is `--skip-auth-route='GET=^
 
 An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day. Inkwell needs an `https` address for this, or `localhost`.
 
-1. On a project's page, choose **Get the extension** and follow the steps.
+1. On a project's page, choose **Get the extension** and add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/inkwell-for-google-docs/aeaelhpedcclldiojfloeapfhgjlchch). It works with any Inkwell server.
 2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser that can only see your linked docs and send their word counts. **Disconnect** in the extension revokes it, or you can do that under Settings.
 3. Paste the link to your Google Doc on the project's page.
 
@@ -221,4 +221,4 @@ Every feature is an *operation* in `server/ops`: a name, a route, an input schem
 | `server/oidc.ts` | Sign-in through a provider |
 | `server/db.ts` | The database and its migrations |
 | `web/src/` | The web app, in Preact |
-| `extension/` | The browser extension that counts words in Google Docs. `pnpm build` puts it in `dist-extension`, to load in Chrome |
+| `extension/` | The browser extension that counts words in Google Docs. `pnpm build:extension` puts it in `dist-extension`, to load in Chrome, and packs `inkwell-extension.zip` for the store |
