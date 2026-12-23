@@ -1,27 +1,31 @@
-import { createApp } from '../server/app.ts';
+import { createApp, type AppOptions } from '../server/app.ts';
 import { Db } from '../server/db.ts';
 import { operations } from '../server/operations.ts';
 
 type Json = Record<string, any>;
 
-export function testApp() {
+export function testApp(options: AppOptions = {}) {
   const db = new Db(':memory:');
-  const app = createApp(db, { version: 'test' });
+  const app = createApp(db, { version: 'test', ...options });
 
-  /** A client that keeps its cookie or token, and checks every reply against its documented schema. */
+  /** A client that keeps its cookies or token, and checks every reply against its documented schema. */
   function client(token?: string) {
-    let cookie = '';
+    const jar = new Map<string, string>();
+    const cookies = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
     async function call(method: string, path: string, body?: Json, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> {
       const res = await app.request(`/api/v1${path}`, {
         method,
         headers: {
           'content-type': 'application/json', 'x-inkwell': '1',
-          ...(cookie ? { cookie } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers,
+          ...(jar.size ? { cookie: cookies() } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers,
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-      const set = res.headers.get('set-cookie');
-      if (set) cookie = set.split(';')[0]!;
+      for (const set of res.headers.getSetCookie()) {
+        const [, name, value] = /^([^=]+)=([^;]*)/.exec(set)!;
+        if (value) jar.set(name!, value);
+        else jar.delete(name!);
+      }
       const json = await res.json();
       if (res.status === 200) {
         const op = operations.find((o) => o.method === method.toLowerCase()

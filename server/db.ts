@@ -121,6 +121,15 @@ const MIGRATIONS = [
     PRIMARY KEY (challenge_id, user_id)
   ) WITHOUT ROWID;
   `,
+  // People who sign in through a provider. Those with no password have an empty password_hash.
+  `
+  CREATE TABLE identities (
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (issuer, subject)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export class Db {

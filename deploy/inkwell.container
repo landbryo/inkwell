@@ -17,6 +17,14 @@ Volume=inkwell-data:/data
 # Behind a reverse proxy such as Caddy, uncomment this so sign-in limits apply per visitor.
 # Environment=TRUST_PROXY=true
 
+# To sign in with Pocket ID or another provider, fill these in. The README explains each one.
+# Environment=PUBLIC_URL=https://inkwell.example.com
+# Environment=OIDC_ISSUER=https://id.example.com
+# Environment=OIDC_CLIENT_ID=
+# Environment="OIDC_NAME=Pocket ID"
+# Environment=OIDC_GROUP=
+# Secret=inkwell-oidc,type=env,target=OIDC_CLIENT_SECRET
+
 # Inkwell only ever writes to /data, and needs no special rights.
 ReadOnly=true
 DropCapability=all
