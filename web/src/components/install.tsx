@@ -45,7 +45,7 @@ export function InstallHint() {
   const [showing, setShowing] = useState(false);
   if (installed || dismissed || !matchMedia('(max-width: 760px) and (pointer: coarse)').matches) return null;
   return (
-    <aside class="install-hint card">
+    <aside class="hint card">
       <p><b>Put Inkwell on your home screen</b><br />It opens like any other app.</p>
       <div class="actions">
         <button class="primary small" onClick={install ?? (() => setShowing(true))}>{install ? 'Install' : 'Show me how'}</button>

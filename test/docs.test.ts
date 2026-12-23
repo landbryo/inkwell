@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { addDays } from '../server/dates.ts';
 import { countWords } from '../extension/count.ts';
 import { operations } from '../server/operations.ts';
 import { testApp } from './helpers.ts';
@@ -61,6 +62,47 @@ test('a huge jump is older work pasted in, not writing', async () => {
   await count(150_100);
   assert.deepEqual(await entries(), []);
   assert.equal(await total(), 150_100);
+});
+
+test('words counted after midnight can be moved to the day before', async () => {
+  const { join, ada, projectId, count, total } = await linked();
+  const log = async () => (await ada.get('/entries')).body.map((e: any) => [e.date, e.words]);
+  const { today } = (await ada.get('/dashboard')).body;
+  const yesterday = addDays(today, -1);
+  await count(1000);
+  await count(1500);
+  const { id } = (await ada.get('/entries')).body[0];
+
+  const ben = await join('ben', ada);
+  assert.equal((await ben.post(`/entries/${id}/move`, { words: 10 })).status, 404);
+  assert.equal((await ada.post(`/entries/${id}/move`, { words: 501 })).status, 400);
+
+  assert.equal((await ada.post(`/entries/${id}/move`, { words: 200 })).status, 200);
+  assert.deepEqual(await log(), [[today, 300], [yesterday, 200]]);
+  assert.equal((await ada.get('/dashboard')).body.streak.current, 2);
+
+  // Moving the rest leaves nothing behind today, and later counts start a new session.
+  await ada.post(`/entries/${id}/move`, { words: 300 });
+  assert.deepEqual(await log(), [[yesterday, 500]]);
+  await count(1600);
+  assert.deepEqual(await log(), [[today, 100], [yesterday, 500]]);
+  assert.equal(await total(), 1600);
+
+  const typed = (await ada.post('/entries', { projectId, words: 50 })).body.entry;
+  assert.equal((await ada.post(`/entries/${typed.id}/move`, { words: 10 })).status, 400);
+});
+
+test('the dashboard knows when the extension has been connected', async () => {
+  const { ada, doc, count } = await linked();
+  const connected = async () => (await ada.get('/dashboard')).body.extensionConnected;
+  assert.equal(await connected(), false);
+  await ada.post('/account/tokens', { name: 'Google Docs extension', access: 'counts' });
+  assert.equal(await connected(), true);
+  await count(10);
+  for (const token of (await ada.get('/account/tokens')).body) await ada.del(`/account/tokens/${token.id}`);
+  assert.equal(await connected(), true);
+  await ada.del(`/docs/${doc.id}`);
+  assert.equal(await connected(), false);
 });
 
 test('unlinking keeps what was logged', async () => {

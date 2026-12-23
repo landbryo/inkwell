@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Dashboard, Entry, Project } from '../../../shared/schemas.ts';
 import { del, post, useApi } from '../api.ts';
 import { Bars, DailyBars, Name } from '../components/charts.tsx';
+import { ExtensionHint, MoveToYesterday } from '../components/docs.tsx';
 import { GoalCard, NewGoal } from '../components/goals.tsx';
 import { InstallHint } from '../components/install.tsx';
 import { EditEntry, LogForm } from '../components/log.tsx';
@@ -35,6 +36,7 @@ export function Today() {
   const { data: d, error, reload } = useApi<Dashboard>('/dashboard');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
+  const [moving, setMoving] = useState<Entry | null>(null);
   if (!d) return <Loading error={error} retry={reload} />;
 
   const target = d.dailyTarget;
@@ -77,6 +79,8 @@ export function Today() {
         </div>
       </section>
 
+      {d.projects.length > 0 && !d.extensionConnected && <ExtensionHint />}
+
       <div class="columns">
         <section>
           <header class="section-head"><h2>Goals</h2><button class="small" onClick={() => setAdding(true)}>New goal</button></header>
@@ -115,7 +119,9 @@ export function Today() {
           <ul class="entries">{d.recent.map((e) => (
             <li key={e.id}>
               <span class="entry-words">{e.words !== 0 ? `${e.kind === 'edit' && e.words > 0 ? '+' : ''}${plural(e.words, 'word')}` : minutesText(e.minutes)}</span>
-              <span>{e.kind === 'edit' ? 'Edited ' : ''}{e.sceneTitle ? `${e.sceneTitle}, ` : ''}{e.projectTitle}{e.note && <small>{e.note}</small>}</span>
+              <span>{e.kind === 'edit' ? 'Edited ' : ''}{e.sceneTitle ? `${e.sceneTitle}, ` : ''}{e.projectTitle}{e.note && <small>{e.note}</small>}
+                {e.docId !== null && e.kind === 'write' && e.date === d.today
+                  && <button class="link" onClick={() => setMoving(e)}>Wrote some of this yesterday?</button>}</span>
               <span class="muted">{e.date === d.today ? 'Today' : shortDate(e.date)}</span>
               <Menu label={`Edit or remove this session in ${e.projectTitle}`} items={[
                 { name: 'Edit', onSelect: () => setEditing(e) },
@@ -128,6 +134,7 @@ export function Today() {
         </section>
       )}
       {editing && <EditEntry entry={editing} today={d.today} onClose={() => setEditing(null)} onSaved={reload} />}
+      {moving && <MoveToYesterday entry={moving} onClose={() => setMoving(null)} onMoved={reload} />}
       {adding && <NewGoal today={d.today} onClose={() => setAdding(false)} onCreated={reload} />}
     </Page>
   );

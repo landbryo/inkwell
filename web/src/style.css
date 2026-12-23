@@ -75,7 +75,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; ali
 .empty { border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 1.25rem; color: var(--muted); }
 .empty h3 { color: var(--text); margin-bottom: 0.25rem; }
 
-.install-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
 .status-bar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 0.5rem 1rem; padding: 0.6rem 1.25rem; background: var(--highlight); color: #1b1d33; font-weight: 600; }
 .status-bar button { background: #1b1d33; border-color: #1b1d33; color: #fff; flex: none; }
 
@@ -236,6 +236,7 @@ th:first-child, td:first-child { text-align: left; }
 .list li > :first-child { flex-basis: 12rem; }
 .list .actions { gap: 0; }
 .entries small, .scene-title small { display: block; }
+.entries .link { display: block; min-height: 0; padding: 0.15rem 0; border: 0; background: none; color: var(--ink); font-size: 0.875rem; font-weight: 500; text-decoration: underline; text-underline-offset: 0.2em; }
 .entry-words { font-weight: 650; min-width: 6.5rem; }
 .invites code { font-size: 1.1rem; letter-spacing: 0.08em; margin-right: auto; }
 .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; }

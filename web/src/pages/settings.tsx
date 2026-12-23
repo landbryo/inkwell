@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { INKS } from '../../../shared/inks.ts';
 import type { ApiToken, LevelInfo, Member, SignInMethods, User } from '../../../shared/schemas.ts';
 import { del, get, patch, post, useApi } from '../api.ts';
+import { ExtensionSection } from '../components/docs.tsx';
 import { InstallSection } from '../components/install.tsx';
 import { Avatar, Choice, Field, Form, Group, Page } from '../components/ui.tsx';
 import { shortDate } from '../format.ts';
@@ -190,7 +191,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
           {message && <p role="status">{message}</p>}
         </Form>
       </section>}</Group>}
-      <Group title="Connections"><Tokens /></Group>
+      <Group title="Connections"><ExtensionSection /><Tokens /></Group>
       <Group title="Your data"><section>
         <h3>Download your writing log</h3>
         <div class="actions">
