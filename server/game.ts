@@ -3,7 +3,7 @@
 import { INKS } from '../shared/inks.ts';
 import type { InkId } from '../shared/inks.ts';
 import type { Badge, Challenge, LeaderRow, LevelInfo, Metric, Rewards, Streak } from '../shared/schemas.ts';
-import { weekStart } from './dates.ts';
+import { addDays, weekStart } from './dates.ts';
 import type { Db } from './db.ts';
 import type { Ctx } from './operation.ts';
 import {
@@ -35,6 +35,20 @@ export function snapshot(db: Db, userId: number, today: string): Snapshot {
   let total = 0;
   for (const n of xp.values()) total += n;
   return { goals, days, xp, level: levelFor(total), streak: streakFor(days, today) };
+}
+
+/** Loads what other members have logged, each of them once however many rankings they are in. */
+export type Histories = (userId: number) => Snapshot;
+
+export function histories(db: Db, today: string): Histories {
+  const loaded = new Map<number, Snapshot>();
+  // Someone further east may already be on tomorrow.
+  const latest = addDays(today, 1);
+  return (userId) => {
+    let snap = loaded.get(userId);
+    if (!snap) loaded.set(userId, (snap = snapshot(db, userId, latest)));
+    return snap;
+  };
 }
 
 interface BadgeDef { id: string; name: string; mark: string; description: string; target: number; value(f: Facts): number }
@@ -85,6 +99,8 @@ const BADGES: BadgeDef[] = [
 ];
 
 export function badgesFor(db: Db, userId: number, snap: Snapshot, today: string): Badge[] {
+  const earned = new Map(db.all<{ badge_id: string; earned_on: string }>(
+    'SELECT badge_id, earned_on FROM badges WHERE user_id = ?', userId).map((b) => [b.badge_id, b.earned_on]));
   const one = (sql: string) => db.get<{ n: number }>(sql, userId)!.n;
   const totals = [...snap.days.values()];
   const finished = snap.goals.filter((g) => g.type !== 'daily_words')
@@ -99,17 +115,18 @@ export function badgesFor(db: Db, userId: number, snap: Snapshot, today: string)
     goalsDone: finished.length,
     goalsEarly: finished.filter((g) => g.dueDate && g.completedOn! < g.dueDate).length,
     challenges: one('SELECT COUNT(*) AS n FROM challenge_members WHERE user_id = ?'),
-    wins: racesWon(db, userId, today),
+    // Looking through finished races is slow, and a seal is never taken back.
+    wins: Number(earned.has('winner') || hasWonRace(db, userId, today)),
     cheers: one('SELECT COUNT(DISTINCT event_id) AS n FROM cheers WHERE user_id = ?'),
   };
-  const earned = new Map(db.all<{ badge_id: string; earned_on: string }>(
-    'SELECT badge_id, earned_on FROM badges WHERE user_id = ?', userId).map((b) => [b.badge_id, b.earned_on]));
   return BADGES.map(({ value, ...def }) => ({
     ...def,
     earnedOn: earned.get(def.id) ?? null,
     value: Math.min(value(facts), def.target),
   }));
 }
+
+export const NO_REWARDS: Rewards = { xp: 0, levelUp: null, badges: [], newInks: [] };
 
 /** Runs a change, then hands out whatever it earned. */
 export function withRewards<T extends object>(ctx: Ctx, change: () => T): T & { rewards: Rewards } {
@@ -149,9 +166,9 @@ export function withRewards<T extends object>(ctx: Ctx, change: () => T): T & { 
 
 interface Person { id: number; display_name: string; ink: InkId }
 
-function rank(db: Db, people: Person[], metric: Metric, from: string, to: string): LeaderRow[] {
+function rank(historyOf: Histories, people: Person[], metric: Metric, from: string, to: string): LeaderRow[] {
   const rows = people.map((p) => {
-    const snap = snapshot(db, p.id, to);
+    const snap = historyOf(p.id);
     let score = 0;
     if (metric === 'xp') score = sumBetween(snap.xp, from, to);
     else for (const [date, d] of snap.days) {
@@ -165,11 +182,11 @@ function rank(db: Db, people: Person[], metric: Metric, from: string, to: string
   return rows;
 }
 
-export function leaderboard(ctx: Ctx, period: 'week' | 'month' | 'all', metric: Metric): LeaderRow[] {
+export function leaderboard(ctx: Ctx, period: 'week' | 'month' | 'all', metric: Metric, historyOf = histories(ctx.db, ctx.today)): LeaderRow[] {
   const from = period === 'week' ? weekStart(ctx.today) : period === 'month' ? `${ctx.today.slice(0, 7)}-01` : '0000-01-01';
   const people = ctx.db.all<Person>(
     'SELECT id, display_name, ink FROM users WHERE disabled = 0 AND (on_leaderboards = 1 OR id = ?)', ctx.user.id);
-  return rank(ctx.db, people, metric, from, ctx.today);
+  return rank(historyOf, people, metric, from, ctx.today);
 }
 
 export interface ChallengeRow {
@@ -187,9 +204,9 @@ export interface ChallengeRow {
 
 export const CHALLENGE_SQL = 'SELECT c.*, u.display_name AS creator FROM challenges c JOIN users u ON u.id = c.created_by';
 
-export function challengeView(ctx: Ctx, row: ChallengeRow): Challenge {
+export function challengeView(ctx: Ctx, row: ChallengeRow, historyOf = histories(ctx.db, ctx.today)): Challenge {
   const people = challengePeople(ctx.db, row.id);
-  const rows = rank(ctx.db, people, row.metric, row.start_date, row.end_date);
+  const rows = rank(historyOf, people, row.metric, row.start_date, row.end_date);
   return {
     id: row.id, name: row.name, description: row.description, metric: row.metric, mode: row.mode,
     teamTarget: row.team_target, startDate: row.start_date, endDate: row.end_date,
@@ -206,13 +223,14 @@ const challengePeople = (db: Db, id: number) => db.all<Person>(
   `SELECT u.id, u.display_name, u.ink FROM challenge_members m JOIN users u ON u.id = m.user_id
    WHERE m.challenge_id = ? AND u.disabled = 0`, id);
 
-function racesWon(db: Db, userId: number, today: string): number {
+function hasWonRace(db: Db, userId: number, today: string): boolean {
+  const historyOf = histories(db, today);
   const ended = db.all<ChallengeRow>(
     `${CHALLENGE_SQL} JOIN challenge_members m ON m.challenge_id = c.id
      WHERE m.user_id = ? AND c.mode = 'race' AND c.end_date < ?`, userId, today);
-  return ended.filter((c) => {
-    const rows = rank(db, challengePeople(db, c.id), c.metric, c.start_date, c.end_date);
+  return ended.some((c) => {
+    const rows = rank(historyOf, challengePeople(db, c.id), c.metric, c.start_date, c.end_date);
     const mine = rows.find((r) => r.userId === userId);
     return rows.length > 1 && mine?.rank === 1 && mine.score > 0;
-  }).length;
+  });
 }

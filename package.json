@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "build": "vite build && node scripts/build-extension.ts",
+    "build": "vite build && node scripts/compress.ts && node scripts/build-extension.ts",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",

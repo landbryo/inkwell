@@ -20,11 +20,11 @@ The Inkwell server stores the count, the doc's address, the name you gave it and
 
 ## What it keeps in your browser
 
-- The address of your Inkwell server, an access token for it, and your display name
+- The address of your Inkwell server, an access token for it that can only see your linked docs and send their word counts, and your display name
 - The list of linked docs, their word counts and any error from the last check
 - Which of your signed-in Google accounts opens each doc, as a number such as "1"
 
-Choosing **Disconnect** or removing the extension deletes all of this. You can also revoke the token in Inkwell under Settings, and unlink a doc on its project's page.
+Choosing **Disconnect** or removing the extension deletes all of this. **Disconnect** also cancels the token if your Inkwell server can be reached. You can cancel it yourself in Inkwell under Settings, and unlink a doc on its project's page.
 
 ## Limited use
 

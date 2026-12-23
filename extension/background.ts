@@ -1,6 +1,6 @@
 import type { Doc } from '../shared/schemas.ts';
 import { countWords } from './count.ts';
-import { load, save, type DocState, type State } from './state.ts';
+import { load, originPattern, save, type DocState, type State } from './state.ts';
 
 const MINUTES = 5;
 const ACCOUNTS = ['', 'u/1/', 'u/2/', 'u/3/'];
@@ -16,7 +16,7 @@ async function makeToken(): Promise<{ token?: string; writer?: string; error?: s
     const res = await fetch('/api/v1/account/tokens', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Inkwell': '1' },
-      body: JSON.stringify({ name: 'Google Docs extension', access: 'write' }),
+      body: JSON.stringify({ name: 'Google Docs extension', access: 'counts' }),
     });
     const body = await res.json();
     return res.ok ? { token: body.token, writer: session.user.displayName } : { error: body.error };
@@ -125,6 +125,16 @@ async function checkAll() {
   await chrome.action.setBadgeText({ text: failed ? '!' : '' });
 }
 
+/** Forgets this connection, and gives up its token if Inkwell can be reached. */
+async function disconnect() {
+  const state = await load();
+  await chrome.storage.local.clear();
+  await chrome.action.setBadgeText({ text: '' });
+  if (!state.server || !state.token) return;
+  await inkwell(state, '/token/revoke', {}).catch(() => undefined);
+  await chrome.permissions.remove({ origins: [originPattern(state.server)] }).catch(() => undefined);
+}
+
 /** Joins a run that is already going instead of starting a second one. */
 function oneAtATime(run: () => Promise<void>): () => Promise<void> {
   let running: Promise<void> | undefined;
@@ -143,6 +153,6 @@ chrome.permissions.onAdded.addListener(async () => {
   await chrome.action.openPopup().catch(() => {});
 });
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
-  void (message === 'connect' ? connect() : check()).finally(() => reply(true));
+  void (message === 'connect' ? connect() : message === 'disconnect' ? disconnect() : check()).finally(() => reply(true));
   return true;
 });

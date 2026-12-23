@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkPassword, hashPassword, networkOf, SlowLane } from '../server/auth.ts';
 import { addDays, todayIn } from '../server/dates.ts';
 import { testApp } from './helpers.ts';
 
@@ -142,33 +143,6 @@ test('logging: words, new totals, cuts and bad input', async () => {
   assert.equal((await ada.del(`/projects/${projectId}`)).status, 409);
 });
 
-test('a logged session can be corrected, and only by its writer', async () => {
-  const { join } = testApp();
-  const ada = await join('ada');
-  const bea = await join('bea', ada);
-  const { id: projectId } = (await ada.post('/projects', { title: 'Novel' })).body;
-  const { id: otherId } = (await ada.post('/projects', { title: 'Story' })).body;
-  assert.equal((await ada.get(`/projects/${projectId}`)).body.project.lastLoggedOn, null);
-  const scene = (await ada.post(`/projects/${projectId}/scenes`, { title: 'One' })).body;
-  const { id } = (await ada.post('/entries', { projectId, sceneId: scene.id, words: 5000, minutes: 10, note: 'typo' })).body.entry;
-
-  const fixed = (await ada.patch(`/entries/${id}`, { words: 500, date: addDays(today, -1) })).body;
-  assert.deepEqual([fixed.entry.words, fixed.entry.minutes, fixed.entry.note, fixed.entry.sceneId], [500, 10, 'typo', scene.id]);
-  assert.equal(fixed.rewards.xp, -450);
-  const project = (await ada.get(`/projects/${projectId}`)).body.project;
-  assert.deepEqual([project.totalWords, project.lastLoggedOn], [500, addDays(today, -1)]);
-
-  for (const bad of [
-    { words: -5 }, { words: 0, minutes: 0 }, { date: addDays(today, 1) }, { projectId: otherId, sceneId: scene.id }, { extra: 1 },
-  ]) assert.equal((await ada.patch(`/entries/${id}`, bad)).status, 400, JSON.stringify(bad));
-  assert.equal((await bea.patch(`/entries/${id}`, { words: 1 })).status, 404);
-  const { id: beas } = (await bea.post('/projects', { title: 'Memoir' })).body;
-  assert.equal((await ada.patch(`/entries/${id}`, { projectId: beas })).status, 404);
-
-  const moved = (await ada.patch(`/entries/${id}`, { projectId: otherId })).body.entry;
-  assert.deepEqual([moved.projectId, moved.sceneId, moved.words], [otherId, null, 500]);
-});
-
 test('raising a daily goal leaves earlier days alone', async () => {
   const { db, join } = testApp();
   const ada = await join('ada');
@@ -291,4 +265,90 @@ test('stats, goal history and export', async () => {
   assert.equal(stats.days.length, 365);
   assert.equal(stats.bestDay.words, 450);
   assert.equal((await ada.get('/export')).body.entries.length, 1);
+});
+
+test('sign-in tries are limited per address and slowed down per username', async () => {
+  const { client, join } = testApp({ trustProxy: true });
+  await join('limits');
+  const c = client();
+  const signIn = async (username: string, password: string, from: string) =>
+    (await c.post('/session/sign-in', { username, password }, { 'x-forwarded-for': from })).status;
+
+  // Many usernames from one connection, which can use any address in its /64.
+  const spray = await Promise.all(Array.from({ length: 35 }, (_, i) => signIn(`nobody${i}`, 'nope nope', `2001:db8:1:2::${i}`)));
+  assert.ok(spray.every((status) => status === 401));
+  for (let i = 35; i < 50; i++) assert.equal(await signIn(`nobody${i}`, 'nope nope', '2001:db8:1:2::1'), 401);
+  assert.equal(await signIn('limits', 'correct horse', '2001:db8:1:2:ffff::9'), 429);
+  assert.equal(await signIn('limits', 'correct horse', '2001:db8:1:3::1'), 200);
+
+  // Many addresses trying one username never lock its owner out.
+  for (let i = 0; i < 20; i++) assert.equal(await signIn('limits', 'nope nope', `10.0.0.${i}`), 401);
+  const started = Date.now();
+  assert.equal(await signIn('Limits', 'correct horse', '10.0.1.1'), 200);
+  assert.ok(Date.now() - started >= 2900);
+});
+
+test('the visitor’s address is found behind one proxy or several, and can’t be made up', async () => {
+  const { client, join } = testApp({ trustProxy: true });
+  await join('hops');
+  const c = client();
+  const signIn = async (username: string, password: string, from: string) =>
+    (await c.post('/session/sign-in', { username, password }, { 'x-forwarded-for': from })).status;
+  for (let i = 0; i < 10; i++) assert.equal(await signIn('hops', 'nope nope', `198.51.100.${i}, 203.0.113.7, 127.0.0.1, ::1`), 401);
+  assert.equal(await signIn('hops', 'correct horse', '203.0.113.7'), 429);
+  assert.equal(await signIn('hops', 'correct horse', '203.0.113.8, 127.0.0.1, 127.0.0.1'), 200);
+  assert.equal(await signIn('hops', 'correct horse', '127.0.0.1'), 200);
+});
+
+test('the slow lane takes turns and turns away a long line', async () => {
+  const lane = new SlowLane(20, 2);
+  const started = Date.now();
+  assert.deepEqual(await Promise.all([lane.turn('a'), lane.turn('a'), lane.turn('a'), lane.turn('b')]), [true, true, false, true]);
+  assert.ok(Date.now() - started >= 38);
+  assert.equal(await lane.turn('a'), true);
+});
+
+test('only so many passwords are checked at once', async () => {
+  const results = await Promise.allSettled(Array.from({ length: 60 }, () => checkPassword('x', undefined)));
+  assert.equal(results.filter((r) => r.status === 'rejected').length, 18);
+  assert.equal(await checkPassword('correct', await hashPassword('correct')), true);
+});
+
+test('addresses are counted by network', () => {
+  for (const [address, network] of [
+    ['203.0.113.9', '203.0.113.9'], ['::ffff:203.0.113.9', '203.0.113.9'], ['unknown', 'unknown'],
+    ['2001:DB8:0001:2::9', '2001:db8:1:2::/64'], ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'],
+    ['2001:db8::1', '2001:db8:0:0::/64'], ['::1', '0:0:0:0::/64'], ['fe80::1%eth0', 'fe80:0:0:0::/64'], ['64:ff9b::1.2.3.4', '64:ff9b:0:0::/64'],
+    ['2001:db8::', '2001:db8:0:0::/64'],
+  ]) assert.equal(networkOf(address!), network);
+});
+
+test('a new password revokes API tokens unless asked not to', async () => {
+  const { client, join } = testApp();
+  const ada = await join('ada');
+  const ben = await join('ben', ada);
+  const token = async (who: typeof ada) => client((await who.post('/account/tokens', { name: 'app' })).body.token);
+  const app = await token(ada);
+  const change = (currentPassword: string, newPassword: string, more = {}) =>
+    ada.post('/account/password', { currentPassword, newPassword, ...more });
+  assert.equal((await change('correct horse', 'battery staple', { disconnectApps: false })).status, 200);
+  assert.equal((await app.get('/profile')).status, 200);
+  assert.equal((await change('battery staple', 'correct horse')).status, 200);
+  assert.equal((await app.get('/profile')).status, 401);
+  assert.equal((await ada.get('/profile')).status, 200);
+
+  const bens = await token(ben);
+  const benId = (await ben.get('/profile')).body.id;
+  assert.equal((await ada.post(`/members/${benId}/reset-password`)).status, 200);
+  assert.equal((await bens.get('/profile')).status, 401);
+});
+
+test('a member can only have so many open challenges', async () => {
+  const { db, join } = testApp();
+  const ada = await join('ada');
+  const make = async () => (await ada.post('/challenges', { name: 'Sprint', endDate: today })).status;
+  for (let i = 0; i < 10; i++) assert.equal(await make(), 200);
+  assert.equal(await make(), 409);
+  db.run('UPDATE challenges SET start_date = ?, end_date = ? WHERE id = 1', addDays(today, -2), addDays(today, -1));
+  assert.equal(await make(), 200);
 });

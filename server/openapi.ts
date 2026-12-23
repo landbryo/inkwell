@@ -8,6 +8,7 @@ const ACCESS: Record<Operation['audience'], string> = {
   public: 'No sign-in needed.',
   member: 'Needs a browser session or an API token.',
   account: 'Needs a browser session. API tokens are refused.',
+  token: 'Needs an API token, of any kind.',
   admin: 'Needs an admin’s browser session. API tokens are refused.',
 };
 
@@ -71,6 +72,7 @@ export function openApi(operations: Operation[], version: string): Json {
       };
     }
     if (op.audience === 'public') item.security = [];
+    else if (op.audience === 'token') item.security = [{ token: [] }];
     else item.security = op.audience === 'member' ? [{ token: [] }, { session: [] }] : [{ session: [] }];
     (paths[op.path.replace(/:(\w+)/g, '{$1}')] ??= {})[op.method] = item;
   }

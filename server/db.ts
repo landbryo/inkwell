@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
@@ -146,13 +146,32 @@ const MIGRATIONS = [
   ALTER TABLE entries ADD COLUMN doc_id INTEGER REFERENCES docs(id) ON DELETE SET NULL;
   CREATE INDEX entries_doc ON entries(doc_id);
   `,
+  // Tokens made by the browser extension get the narrower access it needs.
+  `
+  CREATE INDEX cheers_user ON cheers(user_id);
+  CREATE INDEX challenge_members_user ON challenge_members(user_id);
+  CREATE INDEX goals_scene ON goals(scene_id);
+  UPDATE api_tokens SET access = 'counts' WHERE access = 'write' AND name = 'Google Docs extension';
+  `,
 ];
 
 export class Db {
   readonly raw: DatabaseSync;
 
   constructor(path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    if (path !== ':memory:') {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      // It holds private notes, so only its owner may read it. SQLite gives the files beside it the same access.
+      closeSync(openSync(path, 'a', 0o600));
+      for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+        try {
+          if (existsSync(file)) chmodSync(file, 0o600);
+        } catch (err) {
+          // Some shared folders don't allow it. That's no reason not to start.
+          console.warn(`Couldn’t make ${file} private: ${(err as Error).message}`);
+        }
+      }
+    }
     this.raw = new DatabaseSync(path);
     this.raw.exec(`
       PRAGMA journal_mode = WAL;
