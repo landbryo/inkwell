@@ -57,23 +57,46 @@ function Tokens() {
 }
 
 function Members() {
-  const { user } = useGame();
+  const { user, setUser } = useGame();
   const { data, reload } = useApi<Member[]>('/members');
+  const [error, setError] = useState('');
+  const update = async (m: Member, change: { isAdmin?: boolean; disabled?: boolean }) => {
+    setError('');
+    try {
+      await patch(`/members/${m.id}`, change);
+      // Giving up your own admin role hides this list.
+      if (m.id === user.id) setUser(await get<User>('/profile'));
+      else reload();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  const toggleAdmin = (m: Member) => {
+    const question = m.id === user.id ? 'Stop being an admin? Another admin would have to make you one again.'
+      : m.isAdmin ? `Remove ${m.displayName} as an admin?`
+      : `Make ${m.displayName} an admin? They’ll be able to pause members, reset passwords, and add or remove admins, including you.`;
+    if (confirm(question)) void update(m, { isAdmin: !m.isAdmin });
+  };
+  const activeAdmins = data?.filter((m) => m.isAdmin && !m.disabled).length ?? 0;
   const [temporary, setTemporary] = useState<{ name: string; password: string }>();
   return (
     <section>
       <h2>Members</h2>
+      {error && <p class="error" role="alert">{error}</p>}
       {temporary && <div class="note" role="status"><p>Give {temporary.name} this temporary password. It won’t be shown again.</p><code class="secret">{temporary.password}</code></div>}
       <ul class="list">{data?.map((m) => (
         <li key={m.id}><span><b>{m.displayName}</b> <span class="muted">{m.username}{m.isAdmin ? ' · Admin' : ''}{m.disabled ? ' · Paused' : ''}</span></span>
-          {m.id !== user.id && <span>
+          <span class="actions">
+            {(m.isAdmin ? m.id !== user.id || activeAdmins > 1 : !m.disabled)
+              && <button class="quiet" onClick={() => toggleAdmin(m)}>{m.isAdmin ? 'Remove admin' : 'Make admin'}</button>}
+            {m.id !== user.id && <>
             <button class="quiet" onClick={async () => {
               if (!confirm(`Reset the password for ${m.displayName}? They’ll be signed out.`)) return;
               const { temporaryPassword } = await post<{ temporaryPassword: string }>(`/members/${m.id}/reset-password`);
               setTemporary({ name: m.displayName, password: temporaryPassword });
             }}>Reset password</button>
-            <button class="quiet" onClick={async () => { await patch(`/members/${m.id}`, { disabled: !m.disabled }); reload(); }}>{m.disabled ? 'Restore' : 'Pause'}</button>
-          </span>}</li>
+            <button class="quiet" onClick={() => update(m, { disabled: !m.disabled })}>{m.disabled ? 'Restore' : 'Pause'}</button></>}
+          </span></li>
       ))}</ul>
     </section>
   );

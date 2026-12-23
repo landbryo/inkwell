@@ -204,6 +204,9 @@ th:first-child, td:first-child { text-align: left; }
 /* Lists */
 .entries li, .list li, .invites li { display: flex; align-items: center; gap: 0.9rem; border-bottom: 1px solid var(--line); padding: 0.3rem 0; }
 .entries li > :nth-child(2), .list li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list li { flex-wrap: wrap; gap: 0 0.9rem; }
+.list li > :first-child { flex-basis: 12rem; }
+.list .actions { gap: 0; }
 .entries small, .scene-title small { display: block; }
 .entry-words { font-weight: 650; min-width: 6.5rem; }
 .invites code { font-size: 1.1rem; letter-spacing: 0.08em; margin-right: auto; }

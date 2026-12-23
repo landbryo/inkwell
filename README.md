@@ -45,7 +45,7 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page.
+Open <http://localhost:3000> and create the first account, which becomes the admin. Do this before you let anyone else reach the server. Everyone else joins with an invite link from the Friends page, and you can make any of them an admin under Settings.
 
 To look around with made-up data first:
 

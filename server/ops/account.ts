@@ -236,13 +236,22 @@ export const accountOps = [
   }),
   operation({
     name: 'update_member', method: 'patch', path: '/members/:id', tag: 'Members', audience: 'admin',
-    title: 'Pause or restore a member', description: 'A paused member is signed out and hidden from friends. Their writing is kept.',
-    input: z.object({ id: z.number().int().positive(), disabled: z.boolean() }),
+    title: 'Update a member',
+    description: 'Make a member an admin or take that away, or pause and restore them. A paused member is signed out and hidden from friends, and their writing is kept. There is always at least one active admin.',
+    input: z.object({ id: z.number().int().positive(), isAdmin: z.boolean().optional(), disabled: z.boolean().optional() }),
     output: Ok,
     run: (ctx, input) => {
-      if (input.id === ctx.user.id) throw new ApiError(400, 'You can’t pause your own account.');
-      if (!ctx.db.run('UPDATE users SET disabled = ? WHERE id = ?', Number(input.disabled), input.id).changes) throw notFound('member');
-      if (input.disabled) endOtherSessions(ctx.db, input.id);
+      const member = findUser(ctx.db, input.id);
+      if (!member) throw notFound('member');
+      if (input.disabled && member.id === ctx.user.id) throw new ApiError(400, 'You can’t pause your own account.');
+      const isAdmin = input.isAdmin === undefined ? member.is_admin : Number(input.isAdmin);
+      const disabled = input.disabled === undefined ? member.disabled : Number(input.disabled);
+      const otherAdmin = ctx.db.get('SELECT 1 FROM users WHERE is_admin = 1 AND disabled = 0 AND id <> ? LIMIT 1', member.id);
+      if (!otherAdmin && !(isAdmin && !disabled)) {
+        throw new ApiError(409, 'Inkwell needs at least one admin. Make someone else an admin first.');
+      }
+      ctx.db.run('UPDATE users SET is_admin = ?, disabled = ? WHERE id = ?', isAdmin, disabled, member.id);
+      if (disabled) endOtherSessions(ctx.db, member.id);
       return { ok: true as const };
     },
   }),

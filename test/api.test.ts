@@ -205,6 +205,27 @@ test('leaderboard privacy, cheers and paused members', async () => {
   assert.equal((await client().post('/session/sign-in', { username: 'ben', password: temporaryPassword })).status, 200);
 });
 
+test('admins can add and remove admins, but never the last one', async () => {
+  const { join } = testApp();
+  const ada = await join('ada');
+  const ben = await join('ben', ada);
+  const [adaId, benId] = (await ada.get('/members')).body.map((m: any) => m.id);
+
+  assert.equal((await ben.patch(`/members/${benId}`, { isAdmin: true })).status, 403);
+  assert.equal((await ada.patch(`/members/${adaId}`, { isAdmin: false })).status, 409);
+  assert.equal((await ada.patch(`/members/${benId}`, { isAdmin: true })).status, 200);
+  assert.equal((await ben.get('/session')).body.user.isAdmin, true);
+
+  // A paused admin doesn't count as the one who's left.
+  await ada.patch(`/members/${benId}`, { disabled: true });
+  assert.equal((await ada.get('/members')).body[1].isAdmin, true);
+  assert.equal((await ada.patch(`/members/${adaId}`, { isAdmin: false })).status, 409);
+  await ada.patch(`/members/${benId}`, { disabled: false });
+
+  assert.equal((await ada.patch(`/members/${adaId}`, { isAdmin: false })).status, 200);
+  assert.equal((await ada.get('/members')).status, 403);
+});
+
 test('inks unlock with levels', async () => {
   const { join } = testApp();
   const ada = await join('ada');
