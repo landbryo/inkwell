@@ -1,0 +1,36 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { createApp } from './app.ts';
+import { Db } from './db.ts';
+
+const root = join(import.meta.dirname, '..');
+const dataDir = process.env.DATA_DIR ?? join(root, 'data');
+const port = Number(process.env.PORT ?? 3000);
+const webRoot = join(root, 'dist');
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
+
+const db = new Db(join(dataDir, 'inkwell.db'));
+const hasWeb = existsSync(join(webRoot, 'index.html'));
+if (!hasWeb) console.warn('The web app isn’t built, so only the API and MCP are running. Run "npm run build" to add it.');
+
+const app = createApp(db, {
+  version,
+  trustProxy: process.env.TRUST_PROXY === 'true',
+  ...(hasWeb ? { webRoot } : {}),
+});
+
+const server = serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? '0.0.0.0' }, () => {
+  console.log(`Inkwell ${version} is running at http://localhost:${port}`);
+});
+
+function stop() {
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  // Don't wait for idle browser connections.
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

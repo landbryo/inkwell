@@ -1,0 +1,14 @@
+services:
+  inkwell:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - inkwell-data:/data
+    # Behind a reverse proxy such as Caddy, uncomment this so sign-in limits apply per visitor.
+    # environment:
+    #   TRUST_PROXY: "true"
+
+volumes:
+  inkwell-data:

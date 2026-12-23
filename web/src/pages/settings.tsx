@@ -1,0 +1,137 @@
+import { useState } from 'preact/hooks';
+import { INKS } from '../../../shared/inks.ts';
+import type { ApiToken, Dashboard, Member, User } from '../../../shared/schemas.ts';
+import { del, get, patch, post, useApi } from '../api.ts';
+import { Avatar, Choice, Field, Form, Page } from '../components/ui.tsx';
+import { shortDate } from '../format.ts';
+import { useGame } from '../game.ts';
+
+function download(name: string, type: string, text: string) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function toCsv(rows: Record<string, unknown>[]): string {
+  if (rows.length === 0) return '';
+  const cell = (value: unknown) => {
+    let text = String(value ?? '');
+    // Stops a spreadsheet from running text as a formula.
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const keys = Object.keys(rows[0]!);
+  return [keys.join(','), ...rows.map((r) => keys.map((k) => cell(r[k])).join(','))].join('\r\n');
+}
+
+function Tokens() {
+  const { data, reload } = useApi<ApiToken[]>('/account/tokens');
+  const [name, setName] = useState('');
+  const [access, setAccess] = useState<'read' | 'write'>('write');
+  const [made, setMade] = useState('');
+  return (
+    <section>
+      <h2>Apps and assistants</h2>
+      <p>Connect a script or an AI assistant to your writing log. Everything in Inkwell works through its <a href="/api/docs">API</a>,
+        and through MCP at <code>{location.origin}/mcp</code>.</p>
+      <Form submit="Make a token" onSubmit={async () => {
+        const { token } = await post<{ token: string }>('/account/tokens', { name, access });
+        setMade(token);
+        setName('');
+        reload();
+      }}>
+        <div class="row">
+          <Field label="What’s it for?"><input required maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="My assistant" /></Field>
+          <Choice label="Access" value={access} onChange={setAccess} options={[{ value: 'write', label: 'Read and change' }, { value: 'read', label: 'Read only' }]} />
+        </div>
+      </Form>
+      {made && <div class="note" role="status"><p>Copy this token now. It won’t be shown again.</p><code class="secret">{made}</code></div>}
+      <ul class="list">{data?.map((t) => (
+        <li key={t.id}><span><b>{t.name}</b> <span class="muted">{t.access === 'read' ? 'Read only' : 'Read and change'} · {t.lastUsedOn ? `Used ${shortDate(t.lastUsedOn)}` : 'Never used'}</span></span>
+          <button class="quiet" onClick={async () => { await del(`/account/tokens/${t.id}`); reload(); }}>Revoke</button></li>
+      ))}</ul>
+    </section>
+  );
+}
+
+function Members() {
+  const { user } = useGame();
+  const { data, reload } = useApi<Member[]>('/members');
+  const [temporary, setTemporary] = useState<{ name: string; password: string }>();
+  return (
+    <section>
+      <h2>Members</h2>
+      {temporary && <div class="note" role="status"><p>Give {temporary.name} this temporary password. It won’t be shown again.</p><code class="secret">{temporary.password}</code></div>}
+      <ul class="list">{data?.map((m) => (
+        <li key={m.id}><span><b>{m.displayName}</b> <span class="muted">{m.username}{m.isAdmin ? ' · Admin' : ''}{m.disabled ? ' · Paused' : ''}</span></span>
+          {m.id !== user.id && <span>
+            <button class="quiet" onClick={async () => {
+              if (!confirm(`Reset the password for ${m.displayName}? They’ll be signed out.`)) return;
+              const { temporaryPassword } = await post<{ temporaryPassword: string }>(`/members/${m.id}/reset-password`);
+              setTemporary({ name: m.displayName, password: temporaryPassword });
+            }}>Reset password</button>
+            <button class="quiet" onClick={async () => { await patch(`/members/${m.id}`, { disabled: !m.disabled }); reload(); }}>{m.disabled ? 'Restore' : 'Pause'}</button>
+          </span>}</li>
+      ))}</ul>
+    </section>
+  );
+}
+
+export function Settings({ onSignOut }: { onSignOut: () => void }) {
+  const { user, setUser } = useGame();
+  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const [name, setName] = useState(user.displayName);
+  const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
+  const [message, setMessage] = useState('');
+  const level = dash?.level.level ?? 1;
+  const update = async (change: object) => setUser(await patch<User>('/profile', change));
+
+  return (
+    <Page title="Settings" action={<button onClick={async () => { await post('/session/sign-out'); onSignOut(); }}>Sign out</button>}>
+      <section>
+        <h2>Your ink</h2>
+        <ul class="inks">{INKS.map((ink) => {
+          const locked = level < ink.level;
+          return (
+            <li key={ink.id}><button disabled={locked} aria-pressed={user.ink === ink.id} onClick={() => update({ ink: ink.id })}>
+              <Avatar ink={ink.id} /><b>{ink.name}</b><small>{locked ? `Level ${ink.level}` : user.ink === ink.id ? 'In use' : 'Unlocked'}</small></button></li>
+          );
+        })}</ul>
+      </section>
+      <section>
+        <h2>Profile</h2>
+        <Form submit="Save name" class="inline" onSubmit={() => update({ displayName: name })}>
+          <Field label="Name friends see"><input required maxLength={40} value={name} onInput={(e) => setName(e.currentTarget.value)} /></Field>
+        </Form>
+        <label class="check"><input type="checkbox" checked={user.onLeaderboards} onChange={(e) => update({ onLeaderboards: e.currentTarget.checked })} />
+          Show me on the leaderboard and in friends’ feeds</label>
+      </section>
+      <section>
+        <h2>Password</h2>
+        <Form submit="Change password" onSubmit={async () => {
+          setMessage('');
+          await post('/account/password', passwords);
+          setPasswords({ currentPassword: '', newPassword: '' });
+          setMessage('Password changed. You’ve been signed out on other devices.');
+        }}>
+          <div class="row">
+            <Field label="Current password"><input type="password" required autoComplete="current-password" value={passwords.currentPassword} onInput={(e) => setPasswords({ ...passwords, currentPassword: e.currentTarget.value })} /></Field>
+            <Field label="New password"><input type="password" required minLength={8} autoComplete="new-password" value={passwords.newPassword} onInput={(e) => setPasswords({ ...passwords, newPassword: e.currentTarget.value })} /></Field>
+          </div>
+          {message && <p role="status">{message}</p>}
+        </Form>
+      </section>
+      <Tokens />
+      <section>
+        <h2>Your data</h2>
+        <div class="actions">
+          <button onClick={async () => download('inkwell.json', 'application/json', JSON.stringify(await get('/export'), null, 2))}>Download everything</button>
+          <button onClick={async () => download('inkwell-sessions.csv', 'text/csv', toCsv((await get<{ entries: Record<string, unknown>[] }>('/export')).entries))}>Download sessions as a spreadsheet</button>
+        </div>
+      </section>
+      {user.isAdmin && <Members />}
+    </Page>
+  );
+}
