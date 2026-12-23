@@ -6,7 +6,7 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
-    "types": ["node", "vite/client"],
+    "types": ["node", "chrome", "vite/client"],
     "strict": true,
     "noUnusedLocals": true,
     "noFallthroughCasesInSwitch": true,
@@ -16,5 +16,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["server", "shared", "web", "test", "scripts", "vite.config.ts"]
+  "include": ["server", "extension", "shared", "web", "test", "scripts", "vite.config.ts"]
 }

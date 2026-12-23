@@ -9,7 +9,7 @@ import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
 const id = z.number().int().positive();
 const title = z.string().trim().min(1, 'Give it a name.').max(120);
 const longText = z.string().trim().max(5000);
-const MAX_WORDS = 100_000;
+export const MAX_WORDS = 100_000;
 
 const PROJECT_SQL = `
   SELECT p.id, p.title, p.description, p.status, p.starting_words AS startingWords,

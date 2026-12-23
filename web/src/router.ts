@@ -14,7 +14,7 @@ export function usePath(): string {
     const click = (e: MouseEvent) => {
       const link = (e.target as Element).closest?.('a');
       if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (link.origin !== location.origin || link.target || link.pathname.startsWith('/api/')) return;
+      if (link.origin !== location.origin || link.target || link.hasAttribute('download') || link.pathname.startsWith('/api/')) return;
       e.preventDefault();
       navigate(link.pathname + link.search);
     };

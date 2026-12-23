@@ -5,6 +5,7 @@ A self-hosted writing tracker that makes a game of it. Log your words, finish yo
 ![The Today page: a bottle filling with ink towards the daily goal, with goals, a leaderboard and a chart of the last 30 days](docs/today.png)
 
 - **Goals made for writers**: write a scene, edit a scene (both with notes and a due date), words every day, or words by a date.
+- **Counts your Google Docs**: link a story, and a [browser extension](#count-words-in-google-docs) logs what you write in it. Only the word count is sent.
 - **Charts**: words per day against your daily goal, progress against a steady pace, a year at a glance, and breakdowns by weekday and project.
 - **A game**: XP, levels, streaks with a built-in rest day, 24 seals to earn, and ink colours to unlock.
 - **Friends**: a leaderboard, races, team challenges and cheers. Friends see your word counts and wins, never your titles or notes.
@@ -99,6 +100,23 @@ With Podman, keep the secret out of the unit file: run `podman secret create ink
 
 If the provider is lost for good, set `PASSWORD_SIGN_IN=true` and reset the admin's password as described below.
 
+### Count words in Google Docs
+
+An extension for Chrome, Edge and other Chromium browsers logs the words you write in Google Docs. It works on a computer. Words written on a phone are picked up the next time that browser is open, and count towards that day. Inkwell needs an `https` address for this, or `localhost`.
+
+1. On a project's page, choose **Get the extension** and follow the steps.
+2. Open Inkwell, click the extension's icon and choose **Connect**. This makes an API token for that browser, which you can revoke under Settings.
+3. Paste the link to your Google Doc on the project's page.
+
+While the browser is open, the extension asks Google for a plain-text copy of each linked doc every 5 minutes, with the Google account you're already signed in to. It counts the words on your computer and sends only the number to Inkwell.
+
+- The first count is a starting point and earns no XP. After that, added words are writing and removed words are editing.
+- Text pasted into a doc counts as writing, because only the total is known. Delete that day's entry if it wasn't.
+- What the extension reads and keeps is in its [privacy policy](docs/extension-privacy.md).
+- Every tab in Google's plain-text copy counts, so keep notes you don't want counted in another doc.
+
+Google doesn't document that copy as an API, so it could change. Logging by hand always works.
+
 ### Backups and updates
 
 ```sh
@@ -181,3 +199,4 @@ Every feature is an *operation* in `server/ops`: a name, a route, an input schem
 | `server/oidc.ts` | Sign-in through a provider |
 | `server/db.ts` | The database and its migrations |
 | `web/src/` | The web app, in Preact |
+| `extension/` | The browser extension that counts words in Google Docs. `pnpm build` puts it in `dist-extension`, to load in Chrome |

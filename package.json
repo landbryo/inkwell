@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-extension.ts",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
@@ -28,6 +28,7 @@
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
     "@modelcontextprotocol/client": "^2.6.0",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.8",
     "preact": "^11.3.0",
     "typescript": "^7.1.2",
