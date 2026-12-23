@@ -17,6 +17,13 @@ export const monthName = format({ month: 'short' });
 export const daysUntil = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
 export const addDays = (date: string, n: number) => new Date(parse(date).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
+/** Today where the writer is, as Inkwell counts days. */
+export function todayIn(timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
 export function dueText(today: string, due: string): string {
   const days = daysUntil(today, due);
   if (days === 0) return 'Due today';

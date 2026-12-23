@@ -4,7 +4,8 @@ import {
   Access, ApiToken, Doc, Entry, Goal, Invite, Member, Ok, Project, Scene, Session, User,
 } from '../../shared/schemas.ts';
 import {
-  checkPassword, createApiToken, createSession, endOtherSessions, endSession, hashPassword, randomCode, RateLimiter,
+  checkPassword, createApiToken, createSession, endApiTokens, endOtherSessions, endSession, hashPassword, randomCode,
+  RateLimiter, SlowLane,
 } from '../auth.ts';
 import { isTimeZone } from '../dates.ts';
 import type { Db } from '../db.ts';
@@ -37,6 +38,11 @@ export async function requirePassword(ctx: Ctx, value: string) {
 }
 
 const passwordAttempts = new RateLimiter(10, 15 * 60_000);
+// One address trying many usernames, and many addresses trying one username.
+const addressAttempts = new RateLimiter(50, 15 * 60_000);
+const usernameAttempts = new RateLimiter(20, 15 * 60_000);
+// A username under attack is slowed down but never locked, so strangers can't keep its owner out.
+const slowLane = new SlowLane(3000, 5);
 const signUps = new RateLimiter(30, 60 * 60_000);
 const tooMany = () => new ApiError(429, 'Too many tries. Wait 15 minutes and try again.');
 
@@ -46,11 +52,18 @@ export function takeSignUp(ctx: Ctx) {
 
 /** Finds the member with this username and password, and slows down guessing. */
 export async function passwordUser(ctx: Ctx, name: string, value: string): Promise<UserRow> {
-  const key = `${name.toLowerCase()}|${ctx.http.clientIp}`;
-  if (!passwordAttempts.take(key)) throw tooMany();
+  const { clientIp } = ctx.http;
+  const username = name.toLowerCase();
+  const key = `${username}|${clientIp}`;
+  if (!passwordAttempts.take(key) || !addressAttempts.take(clientIp)) throw tooMany();
+  if (!usernameAttempts.take(username) && !await slowLane.turn(username)) {
+    throw new ApiError(429, 'Too many people are trying this username. Try again in a minute.');
+  }
   const user = ctx.db.get<UserRow>('SELECT * FROM users WHERE username = ? AND disabled = 0', name);
   if (!await checkPassword(value, user?.password_hash)) throw new ApiError(401, 'That username and password don’t match.');
   passwordAttempts.clear(key);
+  addressAttempts.giveBack(clientIp);
+  usernameAttempts.giveBack(username);
   return user!;
 }
 
@@ -135,12 +148,19 @@ export const accountOps = [
   operation({
     name: 'change_password', method: 'post', path: '/account/password', tag: 'Account', audience: 'account',
     title: 'Change your password', description: 'Change your password and sign out everywhere else.',
-    input: z.object({ currentPassword: z.string().max(200), newPassword: password }),
+    input: z.object({
+      currentPassword: z.string().max(200), newPassword: password,
+      disconnectApps: z.boolean().default(true).describe('Also revoke every API token'),
+    }),
     output: Ok,
     run: async (ctx, input) => {
       await requirePassword(ctx, input.currentPassword);
-      ctx.db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(input.newPassword), ctx.user.id);
-      endOtherSessions(ctx.db, ctx.user.id, ctx.http.sessionToken);
+      const hash = await hashPassword(input.newPassword);
+      ctx.db.tx(() => {
+        ctx.db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, ctx.user.id);
+        endOtherSessions(ctx.db, ctx.user.id, ctx.http.sessionToken);
+        if (input.disconnectApps) endApiTokens(ctx.db, ctx.user.id);
+      });
       return { ok: true as const };
     },
   }),
@@ -169,6 +189,15 @@ export const accountOps = [
     output: Ok,
     run: (ctx, input) => {
       if (!ctx.db.run('DELETE FROM api_tokens WHERE id = ? AND user_id = ?', input.id, ctx.user.id).changes) throw notFound('token');
+      return { ok: true as const };
+    },
+  }),
+  operation({
+    name: 'revoke_this_token', method: 'post', path: '/token/revoke', tag: 'Account', audience: 'token',
+    title: 'Revoke the token in use', description: 'Lets an app give up its own API token when someone disconnects it.',
+    output: Ok,
+    run: (ctx) => {
+      ctx.db.run('DELETE FROM api_tokens WHERE id = ?', ctx.http.apiTokenId!);
       return { ok: true as const };
     },
   }),
@@ -290,14 +319,18 @@ export const accountOps = [
   }),
   operation({
     name: 'reset_member_password', method: 'post', path: '/members/:id/reset-password', tag: 'Members', audience: 'admin',
-    title: 'Reset a member’s password', description: 'Set a temporary password, shown once, for a member who is locked out.',
+    title: 'Reset a member’s password', description: 'Set a temporary password, shown once, for a member who is locked out. This signs them out everywhere and revokes their API tokens.',
     input: z.object({ id: z.number().int().positive() }),
     output: z.object({ temporaryPassword: z.string() }),
     run: async (ctx, input) => {
       if (!findUser(ctx.db, input.id)) throw notFound('member');
       const temporaryPassword = randomCode(12);
-      ctx.db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(temporaryPassword), input.id);
-      endOtherSessions(ctx.db, input.id);
+      const hash = await hashPassword(temporaryPassword);
+      ctx.db.tx(() => {
+        ctx.db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, input.id);
+        endOtherSessions(ctx.db, input.id);
+        endApiTokens(ctx.db, input.id);
+      });
       return { temporaryPassword };
     },
   }),

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Inkwell for Google Docs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Counts the words in the Google Docs you link to Inkwell. Your writing never leaves your browser, only the count does.",
   "minimum_chrome_version": "120",
   "icons": { "32": "icon-32.png", "128": "icon-128.png" },

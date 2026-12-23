@@ -30,6 +30,17 @@ test('browsers check for a new web app each time, and keep only the hashed files
   assert.equal(missing.headers.get('cache-control'), null);
 });
 
+test('scripts are sent compressed to browsers that can read them', async (t) => {
+  const root = webRoot(t, 'one');
+  writeFileSync(join(root, 'assets/app-abc.js.br'), 'smaller');
+  const { app } = testApp({ webRoot: root });
+  const res = await app.request('/assets/app-abc.js', { headers: { 'accept-encoding': 'gzip, br' } });
+  assert.equal(res.headers.get('content-encoding'), 'br');
+  assert.match(res.headers.get('content-type')!, /javascript/);
+  assert.equal(await res.text(), 'smaller');
+  assert.equal((await app.request('/assets/app-abc.js')).headers.get('content-encoding'), null);
+});
+
 test('every API reply names the web app’s build, errors included', async (t) => {
   const one = testApp({ webRoot: webRoot(t, 'one') }).app;
   const two = testApp({ webRoot: webRoot(t, 'two') }).app;

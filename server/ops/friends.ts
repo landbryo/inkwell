@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { Challenge, ChallengeMode, CheerKind, DateString, FeedItem, LeaderRow, Metric, Ok, Period, Rewards } from '../../shared/schemas.ts';
 import { addDays, daysBetween } from '../dates.ts';
-import { CHALLENGE_SQL, challengeView, leaderboard, snapshot, withRewards, type ChallengeRow } from '../game.ts';
+import { CHALLENGE_SQL, challengeView, histories, leaderboard, withRewards, type ChallengeRow } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
 
 const id = z.number().int().positive();
+const MAX_OPEN_CHALLENGES = 10;
 
 function challengeRow(ctx: Ctx, challengeId: number): ChallengeRow {
   const row = ctx.db.get<ChallengeRow>(`${CHALLENGE_SQL} WHERE c.id = ?`, challengeId);
@@ -31,14 +32,13 @@ export const friendOps = [
       const rows = ctx.db.all<{ id: number; user_id: number; display_name: string; ink: FeedItem['ink']; text: string; date: string }>(
         `SELECT e.id, e.user_id, e.text, e.date, u.display_name, u.ink FROM events e JOIN users u ON u.id = e.user_id
          WHERE u.disabled = 0 AND (u.on_leaderboards = 1 OR u.id = ?) ORDER BY e.id DESC LIMIT ?`, ctx.user.id, input.limit);
-      const levels = new Map<number, number>();
+      const historyOf = histories(ctx.db, ctx.today);
       return rows.map((row) => {
-        if (!levels.has(row.user_id)) levels.set(row.user_id, snapshot(ctx.db, row.user_id, ctx.today).level.level);
         const cheers = ctx.db.all<{ user_id: number; kind: CheerKind }>(
           'SELECT user_id, kind FROM cheers WHERE event_id = ?', row.id);
         const count = (kind: CheerKind) => cheers.filter((c) => c.kind === kind).length;
         return {
-          id: row.id, userId: row.user_id, displayName: row.display_name, ink: row.ink, level: levels.get(row.user_id)!,
+          id: row.id, userId: row.user_id, displayName: row.display_name, ink: row.ink, level: historyOf(row.user_id).level.level,
           text: row.text, date: row.date, mine: row.user_id === ctx.user.id,
           cheers: { clap: count('clap'), fire: count('fire'), heart: count('heart') },
           myCheers: cheers.filter((c) => c.user_id === ctx.user.id).map((c) => c.kind),
@@ -67,14 +67,17 @@ export const friendOps = [
     name: 'list_challenges', method: 'get', path: '/challenges', tag: 'Friends',
     title: 'List challenges', description: 'List challenges that are running, coming up, or ended in the last 60 days, with their standings.',
     output: z.array(Challenge),
-    run: (ctx) => ctx.db.all<ChallengeRow>(
-      `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date < ?, c.start_date`, addDays(ctx.today, -60), ctx.today)
-      .map((row) => challengeView(ctx, row)),
+    run: (ctx) => {
+      const historyOf = histories(ctx.db, ctx.today);
+      return ctx.db.all<ChallengeRow>(
+        `${CHALLENGE_SQL} WHERE c.end_date >= ? ORDER BY c.end_date < ?, c.start_date`, addDays(ctx.today, -60), ctx.today)
+        .map((row) => challengeView(ctx, row, historyOf));
+    },
   }),
   operation({
     name: 'create_challenge', method: 'post', path: '/challenges', tag: 'Friends',
     title: 'Create a challenge',
-    description: 'Start a challenge that anyone on this Inkwell can join. A "race" ranks people; a "team" challenge adds everyone’s score towards teamTarget. "days" is the fairest metric when people write at different speeds.',
+    description: `Start a challenge that anyone on this Inkwell can join. A "race" ranks people; a "team" challenge adds everyone’s score towards teamTarget. "days" is the fairest metric when people write at different speeds. Each member can have ${MAX_OPEN_CHALLENGES} open at once.`,
     input: z.object({
       name: z.string().trim().min(1).max(80),
       description: z.string().trim().max(500).default(''),
@@ -91,6 +94,11 @@ export const friendOps = [
       if (input.endDate < start) throw new ApiError(400, 'The challenge ends before it starts.');
       if (daysBetween(start, input.endDate) > 366) throw new ApiError(400, 'A challenge can last up to a year.');
       if (input.mode === 'team' && !input.teamTarget) throw new ApiError(400, 'Set a target for the team to reach together.');
+      const open = ctx.db.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM challenges WHERE created_by = ? AND end_date >= ?', ctx.user.id, ctx.today)!.n;
+      if (open >= MAX_OPEN_CHALLENGES) {
+        throw new ApiError(409, `You already have ${MAX_OPEN_CHALLENGES} open challenges. Wait for one to end, or delete one.`);
+      }
       const { id: challengeId } = ctx.db.run(
         `INSERT INTO challenges (created_by, name, description, metric, mode, team_target, start_date, end_date)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

@@ -1,18 +1,18 @@
 import { useState } from 'preact/hooks';
-import type { Dashboard, Goal, GoalDetail, Rewards } from '../../../shared/schemas.ts';
+import type { Goal, GoalDetail, Rewards } from '../../../shared/schemas.ts';
 import { del, patch, post, useApi } from '../api.ts';
 import { DailyBars, PaceChart } from '../components/charts.tsx';
 import { GoalCard, isSceneGoal, NewGoal } from '../components/goals.tsx';
 import { Empty, Field, Form, Loading, Page } from '../components/ui.tsx';
-import { addDays, daysUntil, dueText, num, plural, shortDate } from '../format.ts';
+import { addDays, daysUntil, dueText, num, plural, shortDate, todayIn } from '../format.ts';
 import { useGame } from '../game.ts';
 import { navigate } from '../router.ts';
 
 export function Goals() {
   const { data: goals, error, reload } = useApi<Goal[]>('/goals');
-  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const today = todayIn(useGame().user.timeZone);
   const [adding, setAdding] = useState(false);
-  if (!goals || !dash) return <Loading error={error} retry={reload} />;
+  if (!goals) return <Loading error={error} retry={reload} />;
   const open = goals.filter((g) => g.status === 'active' || (g.status === 'missed' && isSceneGoal(g)));
   const groups = [
     { name: 'Scenes', items: open.filter(isSceneGoal) },
@@ -25,10 +25,10 @@ export function Goals() {
       {groups.length === 0 && <Empty title="No goals yet">Aim for a scene by Friday, 300 words a day, or 10,000 words by the end of next month.</Empty>}
       {groups.map((group) => (
         <section key={group.name}><h2>{group.name}</h2>
-          <ul class="goals wide">{group.items.map((g) => <GoalCard key={g.id} goal={g} today={dash.today} onChange={reload} />)}</ul>
+          <ul class="goals wide">{group.items.map((g) => <GoalCard key={g.id} goal={g} today={today} onChange={reload} />)}</ul>
         </section>
       ))}
-      {adding && <NewGoal today={dash.today} onClose={() => setAdding(false)} onCreated={reload} />}
+      {adding && <NewGoal today={today} onClose={() => setAdding(false)} onCreated={reload} />}
     </Page>
   );
 }
@@ -50,9 +50,9 @@ function paceText(goal: Goal, today: string, days: number): string {
 export function GoalPage({ id }: { id: number }) {
   const { celebrate } = useGame();
   const { data, error, reload } = useApi<GoalDetail>(`/goals/${id}`);
-  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const today = todayIn(useGame().user.timeZone);
   const [draft, setDraft] = useState<{ title: string; notes: string; target: string; due: string } | null>(null);
-  if (!data || !dash) return <Loading error={error} retry={reload} />;
+  if (!data) return <Loading error={error} retry={reload} />;
   const { goal, days } = data;
   const scene = isSceneGoal(goal);
   const daily = goal.type === 'daily_words';
@@ -77,7 +77,7 @@ export function GoalPage({ id }: { id: number }) {
   return (
     <Page title={goal.title}>
       <p class="facts">{[goal.projectTitle, `Started ${shortDate(goal.startDate)}`,
-        goal.dueDate && goal.status !== 'done' && dueText(dash.today, goal.dueDate),
+        goal.dueDate && goal.status !== 'done' && dueText(today, goal.dueDate),
         scene && goal.completedOn && `Finished ${shortDate(goal.completedOn)}`].filter(Boolean).join(' · ')}</p>
 
       {goal.target !== null && days.length > 0 && (
@@ -92,7 +92,7 @@ export function GoalPage({ id }: { id: number }) {
             )}
           </dl>
           {daily ? <DailyBars days={days.slice(-60)} height={230} /> : (
-            <><p>{paceText(goal, dash.today, days.length)}</p>
+            <><p>{paceText(goal, today, days.length)}</p>
               <PaceChart days={days} target={goal.target} start={goal.startDate} due={goal.dueDate} /></>
           )}
         </section>

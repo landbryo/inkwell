@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
-import type { Dashboard, GoalType, Project, ProjectDetail, Rewards, Scene, SceneStatus } from '../../../shared/schemas.ts';
+import type { GoalType, Project, ProjectDetail, Rewards, Scene, SceneStatus } from '../../../shared/schemas.ts';
 import { del, patch, post, useApi } from '../api.ts';
 import { LinkedDocs } from '../components/docs.tsx';
 import { NewGoal } from '../components/goals.tsx';
 import { Dialog, Empty, Field, Form, Loading, Page } from '../components/ui.tsx';
-import { num, plural } from '../format.ts';
+import { num, plural, todayIn } from '../format.ts';
 import { useGame } from '../game.ts';
 import { navigate } from '../router.ts';
 
@@ -92,11 +92,11 @@ function SceneRow({ scene, index, count, onChange, onGoal }: {
 
 export function ProjectPage({ id }: { id: number }) {
   const { data, error, reload } = useApi<ProjectDetail>(`/projects/${id}`);
-  const { data: dash } = useApi<Dashboard>('/dashboard');
+  const today = todayIn(useGame().user.timeZone);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState<{ scene: Scene; type: GoalType } | null>(null);
-  if (!data || !dash) return <Loading error={error} retry={reload} />;
+  if (!data) return <Loading error={error} retry={reload} />;
   const { project, scenes } = data;
   const setStatus = async (status: Project['status']) => { await patch(`/projects/${id}`, { status }); reload(); };
   return (
@@ -123,7 +123,7 @@ export function ProjectPage({ id }: { id: number }) {
           : <button onClick={() => setStatus('active')}>Work on this again</button>}
       </div>
       {editing && <Dialog title="Edit project" onClose={() => setEditing(false)}><ProjectForm project={project} onDone={() => { setEditing(false); reload(); }} /></Dialog>}
-      {goal && <NewGoal today={dash.today} scene={{ projectId: id, id: goal.scene.id, type: goal.type }} onClose={() => setGoal(null)} onCreated={() => navigate('/goals')} />}
+      {goal && <NewGoal today={today} scene={{ projectId: id, id: goal.scene.id, type: goal.type }} onClose={() => setGoal(null)} onCreated={() => navigate('/goals')} />}
     </Page>
   );
 }

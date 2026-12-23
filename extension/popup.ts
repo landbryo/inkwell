@@ -11,7 +11,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
-async function ask(message: 'connect' | 'check') {
+async function ask(message: 'connect' | 'check' | 'disconnect') {
   busy = true;
   await draw();
   await chrome.runtime.sendMessage(message).catch(() => {});
@@ -65,13 +65,7 @@ function docsView(state: State): Child[] {
     el('p', { className: 'muted' }, 'Counted every 5 minutes while this browser is open.'),
     el('div', { className: 'actions' },
       el('button', { className: 'primary', disabled: busy, onclick: () => ask('check') }, busy ? 'Counting…' : 'Count now'),
-      el('button', {
-        onclick: async () => {
-          await chrome.storage.local.clear();
-          await chrome.action.setBadgeText({ text: '' });
-          await chrome.permissions.remove({ origins: [originPattern(state.server!)] });
-        },
-      }, 'Disconnect')),
+      el('button', { disabled: busy, onclick: () => ask('disconnect') }, 'Disconnect')),
   ];
 }
 

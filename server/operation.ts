@@ -35,6 +35,8 @@ export interface HttpContext {
   setSession(token: string | null): void;
   /** How people can sign in to this server. */
   signIn: SignInOptions;
+  /** The API token that made this request, if one did. */
+  apiTokenId: number | undefined;
   /** A sign-in through the provider that is under way in this browser. */
   signInFlow: string | undefined;
   setSignInFlow(value: string | null): void;
@@ -47,8 +49,9 @@ export interface HttpContext {
  *   can't change a password or make more tokens
  * - member: any member, in the browser or with an API token
  * - admin: an admin in the browser
+ * - token: any API token, about itself. Not offered over MCP
  */
-export type Audience = 'public' | 'account' | 'member' | 'admin';
+export type Audience = 'public' | 'account' | 'member' | 'admin' | 'token';
 
 export interface Operation {
   name: string;
@@ -58,6 +61,8 @@ export interface Operation {
   title: string;
   description: string;
   audience: Audience;
+  /** Also open to a token that may only count words. */
+  counts?: boolean;
   input: z.ZodObject;
   output: z.ZodType;
   run(ctx: Ctx, input: any): unknown;

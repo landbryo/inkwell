@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Doc, Ok, Rewards } from '../../shared/schemas.ts';
-import { withRewards } from '../game.ts';
+import { NO_REWARDS, withRewards } from '../game.ts';
 import { ApiError, notFound, operation, type Ctx } from '../operation.ts';
 import { getProject, MAX_WORDS } from './writing.ts';
 
@@ -41,6 +41,7 @@ function addToDay(ctx: Ctx, doc: Doc, kind: 'write' | 'edit', words: number) {
 export const docOps = [
   operation({
     name: 'list_docs', method: 'get', path: '/docs', tag: 'Google Docs',
+    counts: true,
     title: 'List linked Google Docs', description: 'List the Google Docs whose words the browser extension counts.',
     output: z.array(Doc),
     run: (ctx) => listDocs(ctx),
@@ -68,27 +69,32 @@ export const docOps = [
   }),
   operation({
     name: 'record_doc_words', method: 'post', path: '/docs/:id/words', tag: 'Google Docs',
+    counts: true,
     title: 'Record a linked doc’s word count',
     description: 'Send a linked doc’s word count now; the extension does this every few minutes. The first count is a starting point and earns nothing. After that, added words are logged as writing today and removed words as editing.',
     input: z.object({ id, words: z.number().int().min(0).max(10_000_000) }),
     output: z.object({ doc: Doc, rewards: Rewards }),
-    run: (ctx, input) => withRewards(ctx, () => {
+    run: (ctx, input) => {
       const doc = getDoc(ctx, input.id);
       ctx.db.run('UPDATE docs SET words = ?, checked_at = ? WHERE id = ?', input.words, new Date().toISOString(), doc.id);
-      const change = input.words - (doc.words ?? 0);
-      if (doc.words === null) {
-        // Some of these words may have been logged by hand already, so only add what the project is missing.
-        const counted = ctx.db.get<{ n: number }>('SELECT SUM(words) AS n FROM docs WHERE project_id = ?', doc.projectId)!.n;
-        const missing = counted - getProject(ctx, doc.projectId).totalWords;
-        if (missing > 0) ctx.db.run('UPDATE projects SET starting_words = starting_words + ? WHERE id = ?', missing, doc.projectId);
-      } else if (change > MAX_WORDS) {
-        // Nobody writes this much between two counts: older work was pasted in.
-        ctx.db.run('UPDATE projects SET starting_words = starting_words + ? WHERE id = ?', change, doc.projectId);
-      } else if (change !== 0) {
-        addToDay(ctx, doc, change > 0 ? 'write' : 'edit', change);
-      }
-      return { doc: getDoc(ctx, doc.id) };
-    }),
+      // Most counts find nothing new, so don't work out rewards for those.
+      if (input.words === doc.words) return { doc: getDoc(ctx, doc.id), rewards: NO_REWARDS };
+      return withRewards(ctx, () => {
+        const change = input.words - (doc.words ?? 0);
+        if (doc.words === null) {
+          // Some of these words may have been logged by hand already, so only add what the project is missing.
+          const counted = ctx.db.get<{ n: number }>('SELECT SUM(words) AS n FROM docs WHERE project_id = ?', doc.projectId)!.n;
+          const missing = counted - getProject(ctx, doc.projectId).totalWords;
+          if (missing > 0) ctx.db.run('UPDATE projects SET starting_words = starting_words + ? WHERE id = ?', missing, doc.projectId);
+        } else if (change > MAX_WORDS) {
+          // Nobody writes this much between two counts: older work was pasted in.
+          ctx.db.run('UPDATE projects SET starting_words = starting_words + ? WHERE id = ?', change, doc.projectId);
+        } else {
+          addToDay(ctx, doc, change > 0 ? 'write' : 'edit', change);
+        }
+        return { doc: getDoc(ctx, doc.id) };
+      });
+    },
   }),
   operation({
     name: 'unlink_doc', method: 'delete', path: '/docs/:id', tag: 'Google Docs',
